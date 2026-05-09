@@ -14,6 +14,7 @@ export default function Home() {
         backgroundColor={homeVisualConfig.canvas.backgroundColor}
         className="liquid-flow-canvas"
         colorFlowSpeed={homeVisualConfig.flowText.colorSpeed}
+        wiggleAmplitude={homeVisualConfig.flowText.wiggleAmplitude}
       />
       {/* <ExpandingCards /> */}
     </main>

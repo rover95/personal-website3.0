@@ -100,8 +100,8 @@ function cubicN(t: number, a: number, b: number, c: number, d: number) {
   );
 }
 
-function wiggleLooper(value: number) {
-  return Math.cos(value / 300) * 1.15;
+function wiggleLooper(value: number, amplitude: number) {
+  return Math.cos(value / 300) * amplitude;
 }
 
 function createPoints(scale: number, xAdjust: number): FlowPoint[] {
@@ -134,10 +134,12 @@ export function FlowTextCanvas({
   backgroundColor = "transparent",
   className = "",
   colorFlowSpeed = 3,
+  wiggleAmplitude = 1.85,
 }: {
   backgroundColor?: string;
   className?: string;
   colorFlowSpeed?: number;
+  wiggleAmplitude?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -156,6 +158,7 @@ export function FlowTextCanvas({
     let scale = 1;
     let width = 0;
     const flowSpeed = Math.max(1, colorFlowSpeed);
+    const wiggleSize = Math.max(0, wiggleAmplitude);
     const segment = Math.floor((CIRCLES_PER_SEGMENT * POINT_COUNT) / colors.length) / 2;
     const colorCycleLength = segment * colors.length;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -210,8 +213,8 @@ export function FlowTextCanvas({
 
       for (let index = 0; index < POINT_COUNT; index += 1) {
         const point = points[index];
-        point.wiggleX = reducedMotion ? 0 : wiggleLooper(point.countX);
-        point.wiggleY = reducedMotion ? 0 : wiggleLooper(point.countY);
+        point.wiggleX = reducedMotion ? 0 : wiggleLooper(point.countX, wiggleSize);
+        point.wiggleY = reducedMotion ? 0 : wiggleLooper(point.countY, wiggleSize);
 
         if (point.startsStroke) {
           previousWiggleX = point.wiggleX;
@@ -260,7 +263,7 @@ export function FlowTextCanvas({
       observer.disconnect();
       window.cancelAnimationFrame(animationFrame);
     };
-  }, [backgroundColor, colorFlowSpeed]);
+  }, [backgroundColor, colorFlowSpeed, wiggleAmplitude]);
 
   return <canvas ref={canvasRef} aria-hidden="true" className={className} />;
 }
