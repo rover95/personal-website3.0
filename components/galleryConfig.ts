@@ -1,9 +1,10 @@
-import type { AreaId } from "./galleryPlan";
+import { facets, type AreaId } from "./galleryPlan";
 
 export const chapters = [
   { name: "山野", en: "Landscapes", room: "west", spreads: [[1], [2, 3], [4, 5], [6, 7], [8, 9]] },
   { name: "城中", en: "In the City", room: "north", spreads: [[10, 11], [12], [13, 14], [15, 16], [17, 18]] },
   { name: "光影", en: "Light and Shadow", room: "east", spreads: [[19, 20], [21, 22], [23, 24], [25], [26, 27]] },
+  { name: "夕阳", en: "Afterglow", room: "sunset", spreads: [[28], [29, 30], [31], [32], [33, 34], [35, 36]] },
 ] as const;
 
 export type GalleryWork = {
@@ -16,7 +17,18 @@ export type GalleryWork = {
   position: [number, number, number];
   yaw: number;
   maxSize: [number, number];
+  source?: string;
 };
+
+function afterglow(id:number, source:string, facet:number, title:string, alt:string,
+  width:number, height:number, size:number):GalleryWork {
+  const {x,z,yaw,nx,nz}=facets[facet];
+  const h=size*height/width;
+  return {
+    id, source, room:"sunset", section:"夕阳", title, alt, yaw, aspect:width/height,
+    position:[x+nx*.15, .92+h/2, z+nz*.15], maxSize:[size,h],
+  };
+}
 
 // The frame's positive Z points into the room.
 const front = 0, left = Math.PI / 2, back = Math.PI, right = -Math.PI / 2;
@@ -29,7 +41,7 @@ export const galleryWorks: GalleryWork[] = [
   { id: 2, room: "west", section: "山野", title: "白马过草场", aspect: 2400 / 1495, alt: "连绵山脚下，一人骑着白马穿过浅金色草地。",
     position: [-9.55, 2.99, 7.75], yaw: right, maxSize: [6.86, 4.28] },
   { id: 3, room: "west", section: "山野", title: "阵雨", aspect: 2400 / 1316, alt: "深色雨幕掠过绿谷，阳光照亮蜿蜒的河道和山坡。",
-    position: [-16.4, 2.93, 14.35], yaw: back, maxSize: [7.2, 4.16] },
+    position: [-15.74, 2.93, 14.35], yaw: back, maxSize: [7.2, 4.16] },
   { id: 4, room: "west", section: "山野", title: "山脚的房子", aspect: 2400 / 2400, alt: "蓝灰云层下，橙色山脊与几幢平房被阳光照亮。",
     position: [-26.2, 2.34, 14.35], yaw: back, maxSize: [2.95, 2.95] },
   { id: 5, room: "west", section: "山野", title: "两道闪电", aspect: 2400 / 1395, alt: "草原尽头有两道闪电，土路向紫色雨幕延伸。",
@@ -79,10 +91,23 @@ export const galleryWorks: GalleryWork[] = [
   { id: 25, room: "east", section: "光影", title: "银河拱桥", aspect: 2400 / 869, alt: "银河横跨夜空，两端落向暗色山脊，山谷在画面中间略微下沉。",
     position: [23.8, 2.74, 16.35], yaw: back, maxSize: [9.15, 3.5] },
   { id: 26, room: "east", section: "光影", title: "提灯入林", aspect: 2400 / 1447, alt: "暮色中的树林里，红衣人提着灯笼回过头。",
-    position: [14.2, 1.99, 16.35], yaw: back, maxSize: [3.22, 2.1] },
+    position: [13.2, 1.99, 16.35], yaw: back, maxSize: [3.22, 2.1] },
   { id: 27, room: "east", section: "光影", title: "伞下的星光", aspect: 2400 / 1291, alt: "蓝色湖岸边，人物举起缀着小灯的透明伞。",
     position: [9.55, 2.25, 7.95], yaw: left, maxSize: [4.53, 2.54] },
+
+  afterglow(28,"H05",5,"云火","高楼的剪影上，橘红的云从深蓝色的天空中翻涌而起。",2200,1469,6.46),
+  afterglow(29,"H01",6,"金色初起","天际线右侧亮起金光，青灰色的厚云从左边卷来。",2200,1469,5.34),
+  afterglow(30,"H09",4,"暮蓝","楼顶上方只剩一线绯红，蓝色的天空铺满画面。",2200,1469,5.34),
+  afterglow(31,"H14",3,"云隙之城","低垂的乌云之间透出橙红的天空，右下方有两架塔吊。",2200,1012,6.86),
+  afterglow(32,"H31",2,"天光尽头","楼群之间的长街通往金色天边，云层向两侧散开。",2200,1019,6.86),
+  afterglow(33,"H33",1,"屋顶之上","蓝调时分，住宅的屋顶上方悬着一带黄昏的光。",1424,2200,2.67),
+  afterglow(34,"H37",9,"稻田晚风","电线掠过粉红的天空，绿色稻田的田垄伸向远处楼房。",2200,1467,5.3),
+  afterglow(35,"H42",8,"飞过塔吊","一群鸟掠过晚霞，塔吊和未完工的高楼立在暮色里。",1427,2200,2.67),
+  afterglow(36,"H67",7,"山脊余烬","漆黑的云层和山脊之间，最后一道橙光沿山势延伸。",2200,1238,6.08),
 ];
 
-export const photoSrc = (id: number, variant: "wall" | "modal" = "wall") =>
-  `/photography/in-the-distance/${String(id).padStart(2, "0")}${variant === "modal" ? "" : "-sm"}.webp`;
+export const photoSrc = (id: number, variant: "wall" | "modal" = "wall") => {
+  const source=galleryWorks[id-1].source;
+  const path=source ? `sunset/${source}` : `in-the-distance/${String(id).padStart(2,"0")}`;
+  return `/photography/${path}${variant === "modal" ? "" : "-sm"}.webp`;
+};

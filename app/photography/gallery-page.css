@@ -4,12 +4,12 @@ html:has(.gallery-page), body:has(.gallery-page) {
 }
 .gallery-page {
   --g-ink: #28251f;
-  --g-panel: rgb(251 249 243 / 93%);
+  --g-panel: rgb(29 23 24 / 68%);
   --g-rule: rgb(55 43 28 / 16%);
   --g-inset: clamp(1rem, 2.25vw, 2.4rem);
   --g-top: max(var(--g-inset), calc(env(safe-area-inset-top) + .65rem));
   --g-bottom: max(var(--g-inset), calc(env(safe-area-inset-bottom) + .75rem));
-  --g-shadow: 0 4px 22px #24150614, 0 1px 4px #24150612;
+  --g-shadow: inset 0 0 0 1px #ffebd32e, 0 5px 20px #18090815;
   position: relative;
   isolation: isolate;
   width: 100%;
@@ -17,7 +17,7 @@ html:has(.gallery-page), body:has(.gallery-page) {
   height: 100dvh;
   overflow: hidden;
   color: var(--g-ink);
-  background: #ded6ca;
+  background: #221719;
 }
 .gallery-stage, .gallery-stage > * {
   position: absolute;
@@ -32,10 +32,8 @@ html:has(.gallery-page), body:has(.gallery-page) {
   left: max(var(--g-inset), env(safe-area-inset-left));
   display: flex;
   align-items: center;
-  border-radius: 30px;
-  background: var(--g-panel);
-  box-shadow: var(--g-shadow);
-  backdrop-filter: blur(16px);
+  color: #fff4dc;
+  text-shadow: 0 1px 8px #16090a66;
   pointer-events: none;
 }
 .gallery-route-back {
@@ -44,18 +42,21 @@ html:has(.gallery-page), body:has(.gallery-page) {
   display: grid;
   place-items: center;
   border-radius: 50%;
+  background: var(--g-panel);
+  box-shadow: var(--g-shadow);
+  backdrop-filter: blur(16px);
   pointer-events: auto;
   transition: background-color .25s;
 }
-.gallery-route-back:hover { background: #37251613; }
+.gallery-route-back:hover { background: #23171a; }
 .gallery-route-title {
   display: flex;
-  align-items: center;
   line-height: 1;
   margin: 0;
   padding: 0 20px 0 13px;
-  gap: 12px;
-  border-left: 1px solid var(--g-rule);
+  gap: 4px;
+  flex-direction: column;
+  align-items: start;
   letter-spacing: .12em;
   font-size: .72rem;
   font-weight: 540;
@@ -69,8 +70,8 @@ html:has(.gallery-page), body:has(.gallery-page) {
   place-content: center;
   justify-items: center;
   gap: .85rem;
-  background: #ebe6de;
-  color: #544738;
+  background: radial-gradient(ellipse at center, #61352b, #261b1d 70%);
+  color: #ffdec2;
   font-size: .74rem;
   letter-spacing: .24em;
 }

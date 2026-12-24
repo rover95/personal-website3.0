@@ -3,14 +3,15 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { galleryWorks } from "./galleryConfig";
-import { galleryObstacles, galleryPortals, galleryRooms, galleryWalls, wallThickness } from "./galleryPlan";
+import { galleryObstacles, galleryPortals, galleryRooms, galleryWalls, rectangularRooms, wallThickness } from "./galleryPlan";
+import { SunsetWing } from "./SunsetWing";
 
 type Point = [number, number, number];
 type Theme = (typeof galleryRooms)[number]["theme"];
 type Room = (typeof galleryRooms)[number];
 type Surface = "floor" | "wall" | "lid" | "sky";
 type SkinKit = Record<Theme, Record<Surface, THREE.ShaderMaterial>>;
-const themes = ["entry", "city", "landscape", "night", "alley", "market"] as const;
+const themes = ["entry", "city", "landscape", "night", "alley", "market", "arcade", "sunset"] as const;
 const tones: Record<Theme, [string, string, string]> = {
   entry: ["#aea598", "#e4dacb", "#cebea7"],
   landscape: ["#ae956f", "#d4d9cc", "#cecbbf"],
@@ -18,6 +19,8 @@ const tones: Record<Theme, [string, string, string]> = {
   night: ["#655c58", "#42474b", "#38383b"],
   alley: ["#a5957f", "#d3c5b3", "#c5b6a4"],
   market: ["#72645b", "#65564b", "#51443c"],
+  arcade: ["#b49b81", "#e6ccb0", "#ae8c71"],
+  sunset: ["#42373a", "#614440", "#322729"],
 };
 const stoneVertex = /* glsl */ `
   varying vec3 p;
@@ -71,6 +74,15 @@ const stoneFragment = /* glsl */ `
       float detail=(fossil-.5)*.024+(tile-.5)*.022+woodGrain*(tone==2.?.011:.0015);
       float ao=1.-.39*exp(-min(gap.x,gap.y)*3.6);
       c=(c+detail+grit)*(.52+.53*daylight)*ao*(1.-masonry*.21);
+      if(tone==6.){
+        float r=q.x+.48*(24.6-q.y);
+        float windowX=r<0.?r+1.:r-1.;
+        float slot=abs(mod(windowX+2.5,5.)-2.5);
+        float sun=(1.-smoothstep(1.57,1.87,slot))*smoothstep(3.4,4.1,abs(r))*smoothstep(17.6,21.2,q.y);
+        c+=vec3(1.,.46,.165)*sun*(.86+grit)*(1.-masonry*.2);
+        c+=vec3(.15,.066,.025)*exp(-abs(q.y-24.)*.6);
+        if(q.y>18. && abs(q.x)>3.3) c*=1.-.48*exp(-abs(q.y-18.)*2.);
+      }
       // Sunlight through the skylight, projected across the stone paving.
       if(tone<3.){
         vec2 ray=(q-room.xy)+vec2(-3.+.86*(q.y-room.y),1.6);
@@ -139,9 +151,9 @@ function along(axis:"x"|"z", at:number, y:number, t:number):Point { return axis=
 // Resolve the visible finish from the room on each side; the side facing
 // the lower-volume room should not inherit its taller neighbour's palette.
 function wallFaces(kit:SkinKit, axis:"x"|"z", at:number, t:number, theme:Theme) {
-  const plus = galleryRooms.find(r => axis==="x"
+  const plus = rectangularRooms.find(r => axis==="x"
     ? r.x0===at && t>=r.z0 && t<=r.z1 : r.z0===at && t>=r.x0 && t<=r.x1);
-  const minus = galleryRooms.find(r => axis==="x"
+  const minus = rectangularRooms.find(r => axis==="x"
     ? r.x1===at && t>=r.z0 && t<=r.z1 : r.z1===at && t>=r.x0 && t<=r.x1);
   const edge=kit[theme].wall, front=kit[plus?.theme??theme].wall, back=kit[minus?.theme??theme].wall;
   if(front===edge && back===edge)return edge;
@@ -178,6 +190,7 @@ function Roof({ room, kit, finishes }: { room: Room; kit: SkinKit; finishes: Fin
   const {x0,x1,z0,z1,height:h,theme}=room;
   const x=(x0+x1)/2, z=(z0+z1)/2, w=x1-x0, d=z1-z0;
   const m=kit[theme];
+  if (theme==="arcade") return horizontal(x0,x1,z0,z1,h,m.lid);
   if (theme==="night" || theme==="market" || theme==="alley") {
     return <group>
       {horizontal(x0,x1,z0,z1,h,m.lid)}
@@ -265,10 +278,11 @@ export function GalleryArchitecture() {
     <group name="远处有人 · Someone in the Distance">
       <hemisphereLight args={["#fff4e8","#776356",1.45]} />
       <directionalLight position={[-5,10,4]} intensity={1.96} color="#fff0df" />
-      {galleryRooms.map(room => <group key={room.id} name={room.en}>
+      {rectangularRooms.map(room => <group key={room.id+room.x0+":"+room.z0} name={room.en}>
         {horizontal(room.x0,room.x1,room.z0,room.z1,0,kit[room.theme].floor,up)}
         <Roof room={room} kit={kit} finishes={mat} />
       </group>)}
+      <SunsetWing />
       <group name="Foyer lighting">
         <Box p={[-1.6,.12,-7.87]} size={[15.5,.027,.05]} material={mat.lamp}/>
         <Box p={[-6.23,7.8,-6.03]} size={[4.35,.045,.065]} material={mat.black}/>
@@ -286,6 +300,7 @@ export function GalleryArchitecture() {
           </group>;
         })}
         {galleryPortals.map(({axis,at,from,to,height,a,b},i) => {
+          if(a===b)return null;
           const one=galleryRooms.find(s=>s.id===a)!, two=galleryRooms.find(s=>s.id===b)!;
           const roof=Math.max(one.height,two.height);
           const w=to-from,t=(from+to)/2;
@@ -303,7 +318,7 @@ export function GalleryArchitecture() {
         {horizontal(b.x0-.3,b.x1+.3,b.z0-.25,b.z1+.25,.004,mat.contact,up)}
         {b.kind==="garden"?<Garden b={b} mat={mat} />:<Bench b={b} mat={mat} />}
       </group>)}
-      {galleryWorks.map(work=>{
+      {galleryWorks.filter(work=>work.room!=="sunset").map(work=>{
         const room=galleryRooms.find(r=>r.id===work.room)!;
         const [x,,z]=work.position;
         const count=work.maxSize[0]>5.5?3:work.maxSize[0]>3.6?2:1;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { chapters, galleryWorks, photoSrc, type GalleryWork } from "./galleryConfig";
 import "./gallery-book.css";
 
@@ -6,18 +6,23 @@ type Props = {
   onOpen: (work: GalleryWork) => void;
   onVisit?: (work: GalleryWork) => void;
   onClose: () => void;
+  initialSection?: GalleryWork["section"];
 };
 
 const number = (n: number) => String(n).padStart(2, "0");
 
-export function GalleryBook({ onOpen, onVisit, onClose }: Props) {
+export function GalleryBook({ onOpen, onVisit, onClose, initialSection }: Props) {
   const book = useRef<HTMLDialogElement>(null);
   const [current, setCurrent] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = book.current!;
     dialog.showModal();
+    if(initialSection){
+      const index=chapters.findIndex(ch=>ch.name===initialSection);
+      dialog.querySelectorAll("section")[index]?.scrollIntoView({behavior:"instant",block:"start"});
+    }
     return () => dialog.close();
-  }, []);
+  }, [initialSection]);
 
   function jumpTo(index: number) {
     const section = book.current?.querySelectorAll("section")[index];
@@ -60,12 +65,15 @@ export function GalleryBook({ onOpen, onVisit, onClose }: Props) {
               </div>}
               {spread.map(id => {
                 const work = galleryWorks[id - 1];
+                const scale=Math.min(work.aspect,1);
+                const small=Math.round((work.source?850:900)*scale);
+                const large=Math.round((work.source?2200:2400)*scale);
                 return (
                   <figure key={id} style={{ flexGrow: work.aspect }} data-portrait={work.aspect < 1}>
                     <button className="book-image" aria-label={`放大查看《${work.title}》`} onClick={() => onOpen(work)}>
                       {/* eslint-disable-next-line @next/next/no-img-element -- Already sized, paired WebP files from the exhibition. */}
                       <img src={photoSrc(id)} alt={work.alt} style={{ aspectRatio: work.aspect }}
-                        srcSet={`${photoSrc(id)} ${work.aspect < 1 ? 601 : 900}w, ${photoSrc(id,"modal")} ${work.aspect < 1 ? 1602 : 2400}w`}
+                        srcSet={`${photoSrc(id)} ${small}w, ${photoSrc(id,"modal")} ${large}w`}
                         sizes={spread.length===1 && row>0 ? "90vw" : "(max-width: 660px) 94vw, 47vw"} loading="lazy" />
                     </button>
                     <figcaption>
