@@ -9,6 +9,7 @@ const navItems = [
   { href: "/about", label: "简介" },
   { href: "/photography", label: "摄影" },
   { href: "/projects", label: "项目" },
+  { href: "/windlands", label: "岛屿" },
 ];
 
 const frostedStyle = {
@@ -49,7 +50,8 @@ export function SiteNav() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`rounded-full px-4 py-2 text-sm font-medium transition ${
+                aria-current={active ? "page" : undefined}
+                className={`rounded-full px-3 py-2 text-sm font-medium transition sm:px-4 ${
                   active ? "bg-white/80 text-[#071018] shadow-[0_8px_24px_rgba(255,255,255,0.22)]" : "text-white/78 hover:bg-white/22 hover:text-white"
                 }`}
               >
