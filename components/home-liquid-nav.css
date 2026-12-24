@@ -1,17 +1,38 @@
-.liquid-index-trigger {
+.liquid-stage,
+.liquid-stage canvas {
   position: absolute;
-  z-index: 2;
   inset: 0;
   width: 100%;
-  border: 0;
+  height: 100%;
+  pointer-events: none;
+}
+
+.liquid-stage { z-index: 2; }
+.liquid-stage canvas { filter: drop-shadow(0 8px 10px rgb(0 10 30 / 32%)); }
+
+.liquid-index-trigger {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
   background: transparent;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  clip-path: circle(50%);
   cursor: pointer;
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+
+.liquid-stage[data-phase="drifting"] .liquid-index-trigger {
+  visibility: visible;
+  pointer-events: auto;
+}
+
 .liquid-index-trigger:focus-visible {
   outline: 2px solid #d3efff;
-  outline-offset: -7px;
-  border-radius: 15px;
+  outline-offset: -6px;
 }
 
 .liquid-index {
@@ -29,82 +50,23 @@
   color: #fff;
   background: transparent;
   outline: none;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity .14s ease, display .14s allow-discrete, overlay .14s allow-discrete;
 }
 
 .liquid-index::backdrop { background: transparent; }
 
 .liquid-index-card {
   position: relative;
-  isolation: isolate;
-  max-height: calc(100svh - 1.5rem);
   border-radius: inherit;
-  overflow: hidden;
   overflow: clip;
-  background: #283248aa;
-  box-shadow: 0 24px 62px #030711bc, 0 6px 19px #04081067;
+  /* Keep the links legible over the moving strokes without blurring the rim. */
+  background: radial-gradient(ellipse 68% 90%, rgb(6 14 27 / 52%), transparent);
 }
 
-.liquid-index[open] .liquid-index-card {
-  animation: liquid-index-coalesce .91s linear both;
-}
-
-.liquid-index-optic,
-.liquid-index-refraction,
-.liquid-index-rim {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-  pointer-events: none;
-}
-
-.liquid-index-optic {
-  -webkit-backdrop-filter: blur(23px) saturate(1.65);
-  backdrop-filter: blur(23px) saturate(1.65);
-  background:
-    radial-gradient(ellipse at 9% 4%, #a6c5ef41, transparent 42%),
-    radial-gradient(ellipse at 98% 104%, #89c6c936, transparent 44%),
-    linear-gradient(153deg, #8299c03c, #485b792e 33%, #27324b6b 72%, #475b7668 100%);
-}
-
-.liquid-index-refraction {
-  transform: scale(1.035);
-  opacity: .62;
-  filter: saturate(1.69) blur(10px);
-}
-
-.liquid-index-rim {
-  box-shadow: inset 0 0 0 1px #d2e8ff45, inset 0 2px 2px #f5f3ff62, inset 0 -2px 7px #b5e6ff36, inset 3px 0 10px #88bfff24;
-  background:
-    radial-gradient(ellipse at 5% 1%, #e5f5ff3d, transparent 40%),
-    radial-gradient(ellipse at 98% 100%, #aeffe625, transparent 38%);
-}
-
-.liquid-index-rim::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.4px;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  background: repeating-linear-gradient(100deg, #ef8ecf 0, #aa9aff 60px, #80d9ff 120px, #90ffd3 183px, #ffe2a7 240px, #ef8ecf 300px);
-  background-size: 300px 100%;
-  opacity: .53;
-  animation: liquid-index-flow 8s linear infinite;
-}
-
-.liquid-index-rim::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(143deg, transparent 40%, #e9f4ff16 45%, #e9f4ff54 48%, #b4ddff14 51%, transparent 53%);
-  opacity: 0;
-  animation: liquid-index-glint .49s .32s ease-out both;
-}
+.liquid-index[open][data-ready] { opacity: 1; }
+.liquid-index:not([data-ready]) .liquid-index-card { pointer-events: none; }
 
 .liquid-index-inner {
   position: relative;
@@ -127,6 +89,8 @@
   display: grid;
   place-items: center;
   min-height: 4.15rem;
+  width: 65%;
+  margin-inline: auto;
   padding: .33rem .6rem .33rem .78rem;
   border: 1px solid transparent;
   border-radius: 1.12rem;
@@ -148,43 +112,26 @@
   outline-offset: -2px;
 }
 
-.liquid-index[open] .liquid-index-list li {
-  animation: liquid-index-name .3s calc(.52s + var(--liquid-item) * .05s) cubic-bezier(.18,.7,.24,1) both;
+.liquid-index[open][data-ready] .liquid-index-list li {
+  animation: liquid-index-name .2s calc(var(--liquid-item) * .025s) cubic-bezier(.18,.7,.24,1) both;
 }
 
-@keyframes liquid-index-coalesce {
-  0% { opacity: 0; transform: scale(0); border-radius: 50%; filter: brightness(2.75); animation-timing-function: ease-out; }
-  14% { opacity: 1; transform: scale(.13,.105) translateY(-14%); border-radius: 50%; filter: brightness(1.89); animation-timing-function: cubic-bezier(.22,.72,.41,1); }
-  33% { transform: scale(.224,.71); border-radius: 49%; filter: brightness(1.5); animation-timing-function: cubic-bezier(.33,.02,.23,1); }
-  60% { transform: scale(1.057,1.035); border-radius: 2.1rem; filter: brightness(1.1); animation-timing-function: ease-in-out; }
-  79% { transform: scale(.982,.99); border-radius: var(--lens-radius); filter: brightness(1); animation-timing-function: ease-out; }
-  100% { opacity: 1; transform: none; border-radius: var(--lens-radius); filter: none; }
-}
 @keyframes liquid-index-name {
   from { opacity: 0; transform: translateY(9px); }
   to { opacity: 1; transform: none; }
 }
-@keyframes liquid-index-flow { to { background-position: -300px 0; } }
-@keyframes liquid-index-glint {
-  0% { transform: translateX(-64%); opacity: 0; }
-  40% { opacity: .8; }
-  100% { transform: translateX(69%); opacity: 0; }
-}
-
-@media (max-height: 380px) {
+@media (max-height: 430px) {
   .liquid-index-inner { padding-block: .55rem; }
   .liquid-index-link { min-height: 3rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .liquid-index[open] .liquid-index-card,
-  .liquid-index[open] .liquid-index-list li,
-  .liquid-index-rim::before, .liquid-index-rim::after { animation: none; }
-  .liquid-index-rim::after { display: none; }
-  .liquid-index-link { transition: none; }
+  .liquid-index[open][data-ready] .liquid-index-list li { animation: none; }
+  .liquid-index, .liquid-index-link { transition: none; }
 }
 @media (forced-colors: active) {
   .liquid-index { border: 1px solid ButtonText; background: Canvas; }
-  .liquid-index-optic, .liquid-index-refraction, .liquid-index-rim { display: none; }
+  .liquid-stage canvas { display: none; }
+  .liquid-index-trigger { border: 2px solid ButtonText; }
   .liquid-index-link[aria-current="page"] { border: 1px solid Highlight; }
 }
 .liquid-index-noscript {
