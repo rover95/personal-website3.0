@@ -5,7 +5,7 @@ export const homeVisualConfig = {
   },
   flowText: {
     // Larger values make the color gradient travel faster along the handwritten path.
-    colorSpeed: 20,
+    colorSpeed: 6,
     // Larger values increase the organic jitter of the handwritten dots.
     wiggleAmplitude: 2.8,
   },

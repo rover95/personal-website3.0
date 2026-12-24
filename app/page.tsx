@@ -1,5 +1,4 @@
 import type { CSSProperties } from "react";
-import { ExpandingCards } from "@/components/ExpandingCards";
 import { FlowTextCanvas } from "@/components/FlowTextCanvas";
 import { homeVisualConfig } from "@/components/homeVisualConfig";
 

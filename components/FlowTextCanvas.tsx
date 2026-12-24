@@ -197,14 +197,14 @@ export function FlowTextCanvas({
       points = createPoints(scale, xAdjust);
     };
 
-    const draw = () => {
-      context.clearRect(0, 0, width, height);
+    const drawScene = (target: CanvasRenderingContext2D) => {
+      target.clearRect(0, 0, width, height);
       if (backgroundColor !== "transparent") {
-        context.fillStyle = backgroundColor;
-        context.fillRect(0, 0, width, height);
+        target.fillStyle = backgroundColor;
+        target.fillRect(0, 0, width, height);
       }
-      context.globalAlpha = 1;
-      context.globalCompositeOperation = "source-over";
+      target.globalAlpha = 1;
+      target.globalCompositeOperation = "source-over";
 
       let previousWiggleX = 0;
       let previousWiggleY = 0;
@@ -224,8 +224,8 @@ export function FlowTextCanvas({
         for (let step = 0; step < 100; step += 100 / CIRCLES_PER_SEGMENT) {
           const t = step / 100;
 
-          context.beginPath();
-          context.arc(
+          target.beginPath();
+          target.arc(
             cubicN(t, point.sx + previousWiggleX, point.scx - point.wiggleX, point.ecx + point.wiggleX, point.ex + point.wiggleX),
             cubicN(
               t,
@@ -238,8 +238,8 @@ export function FlowTextCanvas({
             0,
             Math.PI * 2,
           );
-          context.fillStyle = getColor(circleIndex);
-          context.fill();
+          target.fillStyle = getColor(circleIndex);
+          target.fill();
           circleIndex += 1;
         }
 
@@ -248,6 +248,10 @@ export function FlowTextCanvas({
         point.countX += (Math.random() * 100) * point.invert;
         point.countY += (Math.random() * 100) * point.invert;
       }
+    };
+
+    const draw = () => {
+      drawScene(context);
 
       colorOffset = (colorOffset - flowSpeed + colorCycleLength) % colorCycleLength;
       animationFrame = window.requestAnimationFrame(draw);

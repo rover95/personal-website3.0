@@ -16,7 +16,9 @@
     "@react-three/drei": "latest",
     "@react-three/fiber": "latest",
     "@tailwindcss/postcss": "latest",
+    "@ybouane/liquidglass": "^1.0.3",
     "gsap": "latest",
+    "liquid-glass-react": "^1.1.1",
     "next": "latest",
     "react": "latest",
     "react-dom": "latest",
@@ -28,6 +30,7 @@
     "@types/react-dom": "latest",
     "eslint": "latest",
     "eslint-config-next": "latest",
+    "patch-package": "^8.0.1",
     "tailwindcss": "latest",
     "typescript": "latest"
   },

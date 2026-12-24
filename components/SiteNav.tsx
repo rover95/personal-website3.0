@@ -19,6 +19,10 @@ const frostedStyle = {
 export function SiteNav() {
   const pathname = usePathname();
 
+  if (pathname === "/") {
+    return null;
+  }
+
   return (
     <header className="fixed left-0 right-0 top-0 z-50 flex justify-center px-4 pt-8 sm:px-8">
       <nav className="site-nav-frosted relative flex items-center justify-between rounded-full px-4 py-3 text-black" style={frostedStyle}>
