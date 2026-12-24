@@ -66,8 +66,8 @@ export function GalleryBook({ onOpen, onVisit, onClose, initialSection }: Props)
               {spread.map(id => {
                 const work = galleryWorks[id - 1];
                 const scale=Math.min(work.aspect,1);
-                const small=Math.round((work.source?850:900)*scale);
-                const large=Math.round((work.source?2200:2400)*scale);
+                const small=Math.round((work.room==="sunset"?850:900)*scale);
+                const large=Math.round((work.room==="sunset"?2200:2400)*scale);
                 return (
                   <figure key={id} style={{ flexGrow: work.aspect }} data-portrait={work.aspect < 1}>
                     <button className="book-image" aria-label={`放大查看《${work.title}》`} onClick={() => onOpen(work)}>

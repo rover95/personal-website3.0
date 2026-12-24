@@ -186,7 +186,7 @@
 }
 .gallery-tools, .gallery-wayfinding .gallery-plan { pointer-events: auto; }
 .gallery-plan {
-  width: min(365px,calc(100vw - 28px));
+  width: min(470px,calc(100vw - 28px));
   max-height: calc(100dvh - var(--g-top) - var(--g-bottom) - 62px);
   overflow: auto;
   padding: 18px;
@@ -202,10 +202,15 @@
 }
 .gallery-plan header { font-size: .94rem; }
 .gallery-plan header small { font-size: .68rem; letter-spacing: .14em; opacity: .72; }
-.gallery-map-svg { margin-block: 12px; width: 100%; max-height: 42dvh; display: block; }
-.gallery-map-svg text { font-size: 2.85px; fill: #fff8ec; dominant-baseline: middle; font-family: system-ui,sans-serif; }
-.gallery-map-room { fill: #f5dfbe; fill-opacity: .08; }
-.gallery-map-room.current { fill: #eac192; fill-opacity: .31; }
+.gallery-map-svg { margin-block: 12px; width: 100%; max-height: 48dvh; display: block; }
+.gallery-map-svg text { font-size: 4px; fill: #fff8ec; dominant-baseline: middle; font-family: system-ui,sans-serif; paint-order: stroke; stroke:#342a24b3; stroke-width:1.15px; }
+.gallery-map-svg > :not(.gallery-map-room) { pointer-events:none; }
+.gallery-map-room { fill: #a9bace; fill-opacity: .16; transition: fill-opacity .15s; cursor:pointer; }
+.gallery-map-room[data-hall=west] { fill: #99c098; }
+.gallery-map-room[data-hall=people] { fill: #dca187; }
+.gallery-map-room[data-hall=sunset] { fill: #f99765; }
+.gallery-map-room[data-hall=arcade] { fill: #efd4ac; }
+.gallery-map-room.current, .gallery-map-room:hover { fill-opacity: .45; stroke:#fee0b1; stroke-width:.38px; }
 .gallery-plan-stops { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .gallery-plan-stops small { font-size: .68rem; color: #e6c49b; font-variant-numeric: tabular-nums; }
 .gallery-plan-stops button {

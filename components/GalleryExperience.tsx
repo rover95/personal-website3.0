@@ -14,48 +14,42 @@ import { PrintReflection } from "./SunsetWing";
 import { galleryWorks, photoSrc, type GalleryWork } from "@/components/galleryConfig";
 import {
   findGalleryRoom, galleryObstacles, galleryPortals, galleryRooms, galleryWalls, museumRoute,
-  facets, planBounds, rectangularRooms, sunset, walkable, type AreaId, type PlanPoint,
+  at, planBounds, roomFor, sightline, wallFor, walkable, type AreaId, type PlanPoint,
 } from "@/components/galleryPlan";
 import "./gallery-experience.css";
 
 const eye = 1.72;
 const featured = galleryWorks[0];
-const openingPrint = galleryWorks.find(work=>work.source==="H05")!;
-const entry = { x: 0, z: 5.85, yaw: 0, pitch: .145 };
-const destinations: Record<AreaId, Pose & {workId:number}> = {
-  entry: {...entry, workId:featured.id},
-  west: {x:-19.6,z:-2.48,yaw:Math.PI/2,pitch:.09,workId:6},
-  alley: {x:-17.34,z:-18.6,yaw:0,pitch:.023,workId:12},
-  north: {x:2.64,z:-17.64,yaw:-.038,pitch:.09,workId:14},
-  market: {x:19.25,z:-19.26,yaw:-1.36,pitch:0,workId:16},
-  east: {x:23.38,z:-.55,yaw:-Math.PI+.025,pitch:.06,workId:25},
-  arcade: {x:16.45,z:20.02,yaw:1.78,pitch:.067,workId:openingPrint.id},
-  sunset: {x:0,z:sunset.z+1.3,yaw:Math.PI,pitch:.105,workId:openingPrint.id},
+const openingPrint = galleryWorks.find(work=>work.file==="H05")!;
+const entry = {x:2,z:1,yaw:0,pitch:.09};
+const destinations:Record<AreaId,number> = {
+  entry:1,west:5,city:12,people:13,arcade:28,sunset:28,
 };
 const fieldOfView = (aspect:number) => Math.max(48, Math.min(84, THREE.MathUtils.radToDeg(2*Math.atan(.33/aspect))));
 
-// Leave room for the introductory text on wide screens. On narrower displays
-// the complete photograph takes priority, with the title in the site header.
-function foyerView(aspect: number): Pose {
-  const halfWidth = aspect * Math.tan(THREE.MathUtils.degToRad(fieldOfView(aspect) / 2));
-  const [x, y, z] = featured.position;
-  const portrait = aspect < 1.2;
-  const distance = portrait ? Math.min(17.8, 5.05 / halfWidth) : Math.max(entry.z-z, 9.35 / halfWidth);
-  return { x: portrait ? x : 0, z: z + distance, yaw: 0, pitch: Math.atan2(y-eye, distance) };
-}
-
 function roomView(area:AreaId,aspect:number):Pose{
-  if(area==="entry")return foyerView(aspect);
-  const pose=destinations[area];
-  if(area==="sunset"){
-    const span=aspect*Math.tan(THREE.MathUtils.degToRad(fieldOfView(aspect)/2));
-    const distance=clamp(4.15/span,12.3,16.75);
-    return {...pose,z:openingPrint.position[2]-distance,pitch:Math.atan2(openingPrint.position[1]-eye,distance)};
+  if(area==="arcade")return {x:-2.4,z:13.6,yaw:1.78,pitch:.078};
+  if(aspect>1.15){
+    // Arrival views include neighbouring architecture. Individual print
+    // navigation below remains straight on, with a full-frame portrait fit.
+    const framing={
+      sunset:["ember",.725,12.06,.6,.083],
+      entry:["entry1",.31,15.65,.43,.084],
+      west:["west6",.76,11.7,.546,.102],
+      city:["city6",.18,10.9,.55,.064],
+      people:["portraits",.73,7.68,.505,.052],
+    } as const;
+    const [key,offset,dist,target,pitch]=framing[area];
+    const wall=wallFor(key),[x,z]=at(wall,offset,dist);
+    const [tx,tz]=at(wall,target,.18);
+    if(walkable(x,z)&&findGalleryRoom(x,z)?.id===area&&sightline({x,z},{x:tx,z:tz})){
+      return {x,z,yaw:Math.atan2(x-tx,z-tz),pitch};
+    }
   }
-  return pose;
+  return workPose(galleryWorks[destinations[area]-1],aspect);
 }
 
-const viewportCamera = { position: [entry.x, eye, entry.z] as [number, number, number], fov: 48, near: 0.075, far: 85 };
+const viewportCamera = { position: [entry.x, eye, entry.z] as [number, number, number], fov: 48, near: 0.075, far: 145 };
 const rendererConfig = { alpha: false, antialias: true, powerPreference: "default" as const, stencil: false };
 const dprRange: [number, number] = [1, 2];
 const keysByCode: Record<string, string> = {
@@ -81,10 +75,10 @@ function workPose(work:GalleryWork, aspect:number):Pose {
   const halfFov=THREE.MathUtils.degToRad(fieldOfView(aspect)/2);
   // Keep the scale difference between a small street print and a large landscape.
   const fit = Math.max(h, w / Math.max(aspect,.35)) / (2 * Math.tan(halfFov));
-  const nearest = THREE.MathUtils.lerp(3.95, 5.75, THREE.MathUtils.smoothstep(aspect,.5,1.25));
+  const nearest = THREE.MathUtils.lerp(3.95, 6.1, THREE.MathUtils.smoothstep(aspect,.5,1.25));
   const margin = aspect < .85
     ? THREE.MathUtils.lerp(1.78, 1.28, THREE.MathUtils.smoothstep(Math.max(w,h),2.8,5.1))
-    : 1.48;
+    : work.room==="sunset"?1.84:1.67;
   const ideal = clamp(fit * margin, nearest, 17.6);
   const [artX,artY,artZ]=work.position;
   let best:Pose|null=null,cost=Infinity;
@@ -93,13 +87,13 @@ function workPose(work:GalleryWork, aspect:number):Pose {
       const x=artX+n.x*dist+n.z*shift,z=artZ+n.z*dist-n.x*shift;
       if(!walkable(x,z)||findGalleryRoom(x,z)?.id!==work.room)continue;
       const score=Math.abs(dist-ideal)+Math.abs(shift)*1.4;
-      if(score<cost){
+      if(score<cost&&sightline({x,z},{x:artX,z:artZ})){
         cost=score;
         best={x,z,yaw:Math.atan2(x-artX,z-artZ),pitch:Math.atan2(artY-eye,Math.hypot(x-artX,z-artZ))};
       }
     }
   }
-  return best??destinations[work.room];
+  return best??entry;
 }
 
 const turn=(from:number,to:number)=>THREE.MathUtils.euclideanModulo(to-from+Math.PI,tau)-Math.PI;
@@ -130,7 +124,9 @@ function CameraRig({input,command,drawPlan}:{input:SharedInput;command:Command;d
 
   useLayoutEffect(()=>{
     const aspect=size.width/Math.max(1,size.height);
-    const next=command.work ? workPose(command.work,aspect) : roomView(command.area??"entry",aspect);
+    const next=command.work===openingPrint||command.work===featured
+      ? roomView(command.work.room,aspect)
+      : command.work ? workPose(command.work,aspect) : roomView(command.area??"entry",aspect);
     const resized=lastCommand.current===command;
     if(resized&&manual.current)return;
     manual.current=false;
@@ -138,7 +134,16 @@ function CameraRig({input,command,drawPlan}:{input:SharedInput;command:Command;d
     // For distant wings use a direct cut. Short guided walks still follow the portals.
     const far=Math.hypot(pose.current.x-next.x,pose.current.z-next.z)>30;
     if(motion.current||resized||command.token===0||far){Object.assign(pose.current,next);waypoints.current=[];destination.current=null;}
-    else {waypoints.current=museumRoute(pose.current,next);destination.current=waypoints.current.length?next:null;}
+    else {
+      const route=museumRoute(pose.current,next);
+      const length=route.reduce((sum,p,i)=>{
+        const previous=i===0?pose.current:route[i-1];
+        return sum+Math.hypot(p.x-previous.x,p.z-previous.z);
+      },0);
+      if(!route.length||length>34){
+        Object.assign(pose.current,next);waypoints.current=[];destination.current=null;
+      }else{waypoints.current=route;destination.current=next}
+    }
     invalidate();
   },[command,invalidate,size.width,size.height]);
 
@@ -203,8 +208,8 @@ function CameraRig({input,command,drawPlan}:{input:SharedInput;command:Command;d
         const last=waypoints.current.length===1;
         if(d>.18){
           const heading=Math.atan2(-dx,-dz);
-          const inRoundRoom=target.z>24.6 && p.z>24.6;
-          const blend=inRoundRoom?0:last?THREE.MathUtils.smoothstep(d,1.2,4.2):1;
+          const sameWallGroup=last&&findGalleryRoom(p.x,p.z)?.id===findGalleryRoom(target.x,target.z)?.id;
+          const blend=sameWallGroup?0:last?THREE.MathUtils.smoothstep(d,1.2,4.2):1;
           aim=target.yaw+turn(target.yaw,heading)*blend;
           pitch=target.pitch*(1-blend)+.014*blend;
         }
@@ -274,10 +279,10 @@ void main(){
 function Artwork({work,order,input,onOpen}:{work:GalleryWork;order:number;input:SharedInput;onOpen:(work:GalleryWork)=>void}){
   const {gl}=useThree();
   const [w,h]=dimensions(work);
-  const margin = work.room==="sunset" ? .064 : work === featured ? .055 : work.aspect > 2 ? .08 : .125;
+  const margin = work.room==="sunset" ? .041 : work === featured ? .055 : work.aspect > 2 ? .08 : .125;
   const width=w+margin*2, height=h+margin*2.22;
   const rail=.035;
-  const onPanel = work.id===9 || work.id===23;
+  const onPanel = wallFor(work.wall).kind==="screen";
   const washHeight = onPanel ? height+.7 : height+2.7;
   const click=(e:ThreeEvent<MouseEvent>)=>{
     if(input.current.dragged||!input.current.enabled)return;
@@ -286,7 +291,7 @@ function Artwork({work,order,input,onOpen}:{work:GalleryWork;order:number;input:
   const num = String(order+1).padStart(2,"0");
   return <group position={work.position} rotation={[0,work.yaw,0]}>
     {work.room!=="sunset"&&<mesh position={[0,onPanel?0:.18,-.052]} renderOrder={-1}>
-      <planeGeometry args={[width+2.45,washHeight]}/>
+      <planeGeometry args={[Math.min(width+1.8,wallFor(work.wall).length),washHeight]}/>
       <shaderMaterial vertexShader={shadowVert} fragmentShader={washFragment} transparent depthWrite={false}
         uniforms={{lights:{value:w>5.5?3:w>3.6?2:1}}} blending={THREE.AdditiveBlending}/>
     </mesh>}
@@ -336,51 +341,36 @@ function Placard({position,label,title}:{position:[number,number,number];label:s
   </mesh>;
 }
 
-function ExhibitionTitle() {
+function WallLettering({name,fraction,heading,translation,edition,width,y}:{
+  name:string;fraction:number;heading:string;translation:string;edition:string;width:number;y:number;
+}){
+  const wall=wallFor(name),[x,z]=at(wall,fraction,.135);
   const texture=useMemo(()=>{
-    const board=document.createElement("canvas");
-    board.width=board.height=1536;
-    const ctx=board.getContext("2d")!;
-    const line=(text:string,y:number,font:string,color="#fcf1d9")=>{
-      ctx.fillStyle=color;ctx.font=font;ctx.fillText(text,104,y,1328);
-    };
-    line("R O V E L A S T     /     P H O T O G R A P H Y",222,"48px Georgia","#dfc59d");
-    line("远 处 有 人",589,'500 244px "Songti SC", "Noto Serif CJK SC", serif');
-    line("Someone in the Distance",737,"italic 99px Georgia");
-    ctx.fillStyle="#dcb582";ctx.fillRect(106,933,157,6);
-    line("山坡上，一人停在半路。",1136,'76px "Songti SC", serif');
-    line("街角，两个人并肩走远。",1270,'76px "Songti SC", serif');
-    const map=new THREE.CanvasTexture(board);
+    const canvas=document.createElement("canvas");
+    canvas.width=canvas.height=1024;
+    const ctx=canvas.getContext("2d")!;
+    ctx.fillStyle="#ebbc8c";
+    ctx.font="44px Georgia";ctx.fillText(edition,63,181);
+    ctx.fillRect(65,254,122,4);
+    ctx.fillStyle="#fff3dd";ctx.font='500 265px "Songti SC", SimSun, serif';
+    ctx.fillText(heading,43,589,934);
+    ctx.font="italic 104px Georgia";ctx.fillText(translation,59,748,906);
+    const map=new THREE.CanvasTexture(canvas);
     map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
     return map;
-  },[]);
+  },[heading,translation,edition]);
   useEffect(()=>()=>texture.dispose(),[texture]);
-  return <mesh position={[-6.14,3.91,-7.885]}>
-    <planeGeometry args={[5.04,5.04]}/>
+  return <mesh position={[x,y,z]} rotation={[0,wall.yaw,0]}>
+    <planeGeometry args={[width,width]}/>
     <meshBasicMaterial map={texture} toneMapped={false} transparent depthWrite={false}/>
   </mesh>;
 }
-
-const wallSigns = [
-  {at:[-9.29,5.9,-3.82],yaw:Math.PI/2,label:"01   山野",caption:"LANDSCAPES",width:3.4},
-  {at:[7.51,5.88,-7.89],yaw:0,label:"02   城中",caption:"IN THE CITY",width:2.15,light:true},
-  {at:[9.29,5.9,-3.82],yaw:-Math.PI/2,label:"03   光影",caption:"LIGHT AND SHADOW",width:3.4},
-  {at:[-16,4.35,-7.89],yaw:0,label:"02   街巷",caption:"OLD STREETS",width:2.95},
-  {at:[15.9,4.35,-7.89],yaw:0,label:"02   夜街",caption:"AFTER DARK",width:2.95,light:true},
-  {at:[-9.89,4.45,-16.55],yaw:Math.PI/2,label:"街 巷",caption:"OLD STREETS",width:2.8},
-  {at:[9.89,4.45,-16.55],yaw:-Math.PI/2,label:"夜 街",caption:"AFTER DARK",width:2.8},
-  {at:[-21.65,2.43,.89],yaw:Math.PI,label:"01   山野",caption:"LANDSCAPES",width:3.8},
-  {at:[18.71,2.1,2.4],yaw:Math.PI/2,label:"03   光影",caption:"LIGHT AND SHADOW",width:3.45,light:true},
-  {at:[-1.2,3.4,-8.11],yaw:Math.PI,label:"02   城中",caption:"IN THE CITY",width:5.1},
-  {at:[0,6.72,10.89],yaw:Math.PI,label:"04   夕阳",caption:"AFTERGLOW",width:5.45},
-  {at:[0,6.48,24.74],yaw:0,label:"回 廊",caption:"ARCADE",width:4.4,light:true},
-  {at:[-21.9,4.34,14.38],yaw:Math.PI,label:"←  夕 阳",caption:"VIA THE ARCADE",width:2.7},
-  {at:[17.5,4.33,16.39],yaw:Math.PI,label:"夕 阳  →",caption:"VIA THE ARCADE",width:2.7,light:true},
-  {at:[-11.8,2.73,18.12],yaw:0,label:"←  山 野",caption:"LANDSCAPES",width:4.6},
-  {at:[10.3,2.73,18.12],yaw:0,label:"光 影  →",caption:"LIGHT AND SHADOW",width:4.6},
-  {at:[-23.39,2.35,21.3],yaw:Math.PI/2,label:"山 野  →",caption:"LANDSCAPES",width:3.8},
-  {at:[18.89,2.35,21.3],yaw:-Math.PI/2,label:"←  光 影",caption:"LIGHT AND SHADOW",width:3.8},
-] satisfies {at:[number,number,number];yaw:number;label:string;caption:string;width:number;light?:boolean}[];
+const wallSigns=galleryPortals.flatMap(p=>[false,true].map(reverse=>{
+  const r=roomFor(reverse?p.room:p.to);
+  const [x,z]=at(p,.5,reverse?-.123:.123);
+  return {at:[x,p.height+.414,z] as [number,number,number],yaw:p.yaw+(reverse?Math.PI:0),
+    label:r.label,caption:r.en.toUpperCase(),light:true,width:2.46};
+}));
 
 function WayfindingMark({at,yaw,label,caption,width,light}: (typeof wallSigns)[number]) {
   const print=useMemo(()=>{
@@ -487,23 +477,26 @@ const roomStops = galleryRooms.map(room => {
   return { ...room, range: ids.length > 1 ? `${ids[0]} – ${ids.at(-1)}` : ids[0]??"步道" };
 });
 
-function PlanDiagram({dot,active}:{dot:RefObject<SVGGElement|null>;active:AreaId}) {
+function PlanDiagram({dot,active,onVisit}:{dot:RefObject<SVGGElement|null>;active:AreaId;onVisit:(area:AreaId)=>void}) {
   const {x0,x1,z0,z1}=planBounds;
-  return <svg aria-label="远处有人展厅平面图，南侧回廊通向十边形夕阳厅" role="img" className="gallery-map-svg"
+  return <svg aria-label="远处有人平面图，回廊连接山野、序厅、人物及夕阳厅" role="img" className="gallery-map-svg"
     viewBox={`${x0} ${z0} ${x1-x0} ${z1-z0}`}>
-    {rectangularRooms.map(r=><rect key={r.id+":"+r.z0+":"+r.x0} x={r.x0} y={r.z0} width={r.x1-r.x0} height={r.z1-r.z0}
-        className={active===r.id?"gallery-map-room current":"gallery-map-room"}/>)}
-    <polygon points={facets.map(({corner})=>`${corner.x},${corner.z}`).join(" ")}
-      className={active==="sunset"?"gallery-map-room current":"gallery-map-room"} stroke="#ffc38b" strokeWidth=".2" />
-    {galleryRooms.map(r=><text key={r.id} x={(r.x0+r.x1)/2} y={(r.z0+r.z1)/2+(r.id==="arcade"?0:r.id==="sunset"?5.1:1.85)} textAnchor="middle">{r.label}</text>)}
-    {galleryWalls.map((w,i)=><line key={i} x1={w.axis==="x"?w.at:w.from} y1={w.axis==="x"?w.from:w.at}
-      x2={w.axis==="x"?w.at:w.to} y2={w.axis==="x"?w.to:w.at} stroke="#f4ecdb" strokeOpacity=".75" strokeWidth=".13"/>)}
-    {galleryPortals.map((w,i)=><line key={i} x1={w.axis==="x"?w.at:w.from} y1={w.axis==="x"?w.from:w.at}
-      x2={w.axis==="x"?w.at:w.to} y2={w.axis==="x"?w.to:w.at} stroke="#c1aa81" strokeOpacity=".85" strokeWidth=".11" strokeDasharray=".22 .21"/>)}
-    {galleryObstacles.map((b,i)=><rect key={i} x={b.x0} y={b.z0} width={b.x1-b.x0} height={b.z1-b.z0} fill={b.kind==="garden"?"#89927b":"#a18c76"} opacity=".7"/>)}
-    {galleryWorks.map(work=><rect key={work.id} width={dimensions(work)[0]} height=".55" x={-dimensions(work)[0]/2} y="-.275"
-      transform={`translate(${work.position[0]} ${work.position[2]}) rotate(${-work.yaw*180/Math.PI}) translate(0 .35)`}
-      fill="#dfb674" rx=".14" />)}
+    {galleryRooms.map(r=><polygon key={r.id} points={r.outline.map(p=>p.join(",")).join(" ")}
+      onClick={()=>onVisit(r.id)} data-hall={r.id}
+      className={active===r.id?"gallery-map-room current":"gallery-map-room"}><title>{r.label}</title></polygon>)}
+    {galleryWalls.map(w=><line key={w.key} x1={w.a[0]} y1={w.a[1]} x2={w.b[0]} y2={w.b[1]}
+      stroke={w.kind==="glass"?"#85bdbe":"#fff0dd"} opacity={w.kind==="screen"?.58:.69}
+      strokeWidth={w.kind==="screen"?.42:.33}/>)}
+    {galleryPortals.map(p=><line key={p.key} x1={p.a[0]} y1={p.a[1]} x2={p.b[0]} y2={p.b[1]}
+      stroke="#dfba92" strokeDasharray=".4 .55" strokeWidth=".26"/>)}
+    {galleryObstacles.map((b,i)=>b.kind==="tree"
+      ?<circle key={i} cx={b.x} cy={b.z} r={b.width*.6} fill="#96aa7e"/>
+      :<rect key={i} x={-b.width/2} y={-b.depth/2} width={b.width} height={b.depth}
+        transform={`translate(${b.x} ${b.z}) rotate(${-b.yaw*180/Math.PI})`} fill="#b69a77"/>)}
+    {galleryWorks.map(work=><rect key={work.id} width={dimensions(work)[0]} height=".79" x={-dimensions(work)[0]/2} y="-.395"
+      transform={`translate(${work.position[0]} ${work.position[2]}) rotate(${-work.yaw*180/Math.PI}) translate(0 .69)`}
+      fill="#ffbe7c" rx=".24" />)}
+    {galleryRooms.map(r=><text key={r.id} x={r.center[0]} y={r.center[1]} textAnchor="middle">{r.label}</text>)}
     <g ref={dot} transform={`translate(${entry.x} ${entry.z})`}>
       <circle r="2.15" fill="#39201e" stroke="#ffc496" strokeWidth=".22"/>
       <path d="M0-1.52 1.15 1.17 0 .71-1.15 1.17Z" fill="#ffca92"/>
@@ -523,7 +516,7 @@ export default function GalleryExperience() {
   const [bookSection,setBookSection]=useState<GalleryWork["section"]>();
   const [planOpen,setPlanOpen]=useState(false);
   const [roomId,setRoomId]=useState<AreaId>("sunset");
-  const posRef=useRef<PlanPoint & {yaw:number;room:AreaId}>({...destinations.sunset,room:"sunset"});
+  const posRef=useRef<PlanPoint & {yaw:number;room:AreaId}>({...entry,room:"sunset"});
   const [lost,setLost]=useState(()=>!supportsWebGL());
   const [attempt,setAttempt]=useState(0);
   const [retryFailed,setRetryFailed]=useState(false);
@@ -533,14 +526,14 @@ export default function GalleryExperience() {
     if(area!==posRef.current.room)setRoomId(area);
     // Keep the label and next/previous controls in step with a free walk.
     if(manual&&area!=="arcade"){
-      let nearest=destinations[area].workId, best=Infinity;
+      let nearest=destinations[area], best=Infinity;
       for(const piece of galleryWorks){
         if(piece.room!==area)continue;
         const dx=x-piece.position[0], dz=z-piece.position[2];
         if(dx*Math.sin(piece.yaw)+dz*Math.cos(piece.yaw)<=0)continue;
         const angle=Math.abs(turn(yaw,Math.atan2(dx,dz)));
         const score=angle+.009*Math.hypot(dx,dz);
-        if(score<best){best=score;nearest=piece.id}
+        if(score<best&&sightline({x,z},{x:piece.position[0],z:piece.position[2]})){best=score;nearest=piece.id}
       }
       setActive(nearest);
     }
@@ -571,7 +564,7 @@ export default function GalleryExperience() {
   },[]);
   const visit=(area:AreaId)=>{
     input.current.dirs.clear();setCommand(c=>({token:c.token+1,work:null,area}));
-    setActive(destinations[area].workId);setPlanOpen(false);stage.current?.focus({preventScroll:true});
+    setActive(destinations[area]);setPlanOpen(false);stage.current?.focus({preventScroll:true});
   };
   const current=galleryWorks.findIndex(w=>w.id===active);
   const walk=(delta:number)=>{
@@ -609,7 +602,8 @@ export default function GalleryExperience() {
         }} fallback={<div className="gallery-no-gl"><p>当前浏览器无法开启 3D。</p><button onClick={markLoss}>改为浏览作品</button></div>}>
         <color attach="background" args={["#777166"]} />
         <GalleryArchitecture />
-        <ExhibitionTitle />
+        <WallLettering name="ember" fraction={.169} y={2.76} width={3.45} heading="夕 阳" translation="Afterglow" edition="05    /    28 — 36"/>
+        <WallLettering name="entry1" fraction={.134} y={2.84} width={3.84} heading="远处有人" translation="Someone in the Distance" edition="R O V E L A S T"/>
         {wallSigns.map(sign=><WayfindingMark key={sign.at.join(",")} {...sign} />)}
         <QualityBudget />
         <ContextMonitor onLoss={markLoss} />
@@ -642,7 +636,7 @@ export default function GalleryExperience() {
       </div>
       {!lost&&planOpen&&<section id="gallery-plan-panel" className="gallery-plan" aria-label="平面导览">
         <header><span>展厅地图</span><small>FLOOR PLAN</small></header>
-        <PlanDiagram dot={mapDot} active={roomId} />
+        <PlanDiagram dot={mapDot} active={roomId} onVisit={visit} />
         <div className="gallery-plan-stops">{roomStops.map(r=>
           <button key={r.id} type="button" aria-current={r.id===roomId?"location":undefined}
             onClick={()=>visit(r.id)}>{r.label}<small>{r.range}</small></button>)}</div>
@@ -656,7 +650,7 @@ export default function GalleryExperience() {
     {location.id==="arcade" ? <div className="gallery-controls gallery-passages" role="group" aria-label="回廊出口">
       <button type="button" onClick={()=>visit("west")}>山野</button>
       <button type="button" onClick={()=>visit("sunset")}>进入夕阳厅 <Icon name="next"/></button>
-      <button type="button" onClick={()=>visit("east")}>光影</button>
+      <button type="button" onClick={()=>visit("people")}>人物</button>
     </div> : <div className="gallery-controls" role="group" aria-label="展览导览">
       <button type="button" aria-label="前往上一件作品" onClick={()=>walk(-1)}><Icon name="prev"/></button>
       <button className="gallery-count" aria-label={`放大作品 ${print.title}`} onClick={()=>openWork(print)}>
