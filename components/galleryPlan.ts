@@ -13,6 +13,7 @@ export type Wall = {
 export type Opening = Wall & {to:AreaId};
 export const wallThickness=.22;
 export const walkRadius=.34;
+export const benchHeight=.494;
 export const planBounds={x0:-55,x1:60,z0:-43,z1:59};
 const point=([x,z]:XY):PlanPoint=>({x,z});
 export const galleryRooms:GalleryRoom[]=[
@@ -118,14 +119,19 @@ function touches(x:number,z:number,w:Wall,margin:number){
   const t=dx*w.nz-dz*w.nx;
   return t>=-margin&&t<=w.length+margin;
 }
-export function walkable(x:number,z:number){
+export function floorHeight(x:number,z:number) {
+  for(const o of galleryObstacles){
+    if(o.kind!=="bench")continue;
+    const dx=x-o.x,dz=z-o.z,c=Math.cos(o.yaw),s=Math.sin(o.yaw);
+    if(Math.abs(dx*c-dz*s)<o.width/2+walkRadius&&Math.abs(dx*s+dz*c)<o.depth/2+walkRadius)return benchHeight;
+  }
+  return 0;
+}
+export function walkable(x:number,z:number,lift=0){
   if(!findGalleryRoom(x,z))return false;
   if(galleryWalls.some(w=>touches(x,z,w,walkRadius+wallThickness/2)))return false;
-  return !galleryObstacles.some(o=>{
-    const dx=x-o.x,dz=z-o.z,c=Math.cos(o.yaw),s=Math.sin(o.yaw);
-    if(o.kind==="tree")return Math.hypot(dx,dz)<o.width/2+walkRadius;
-    return Math.abs(dx*c-dz*s)<o.width/2+walkRadius&&Math.abs(dx*s+dz*c)<o.depth/2+walkRadius;
-  });
+  if(galleryObstacles.some(o=>o.kind==="tree"&&Math.hypot(x-o.x,z-o.z)<o.width/2+walkRadius))return false;
+  return lift>=floorHeight(x,z);
 }
 
 // A guide may look over a bench, but never through a display wall.

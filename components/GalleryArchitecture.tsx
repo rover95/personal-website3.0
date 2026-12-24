@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import {
-  at, galleryObstacles, galleryPortals, galleryRooms, galleryWalls, roomFor, wallThickness,
+  at, benchHeight, galleryObstacles, galleryPortals, galleryRooms, galleryWalls, roomFor, wallThickness,
   type Furniture, type GalleryRoom, type Wall,
 } from "./galleryPlan";
 import { horizon, plaster, stone, vertex } from "./SunsetWing";
@@ -91,7 +91,7 @@ function Seat({width:w,depth:d}:{width:number;depth:number}){
     <Shadow width={w*1.47} depth={d*3.25} opacity={.65}/>
     <Block at={[0,.25,0]} size={[w*.7,.25,d*.67]} color="#31241b"/>
     {Array.from({length:6},(_,i)=>
-      <Block key={i} at={[0,.428,(i-2.5)*d/6]} size={[w,.132,d/6-.011]} color={i%2?"#98623c":"#a16b45"}/>)}
+      <Block key={i} at={[0,benchHeight-.066,(i-2.5)*d/6]} size={[w,.132,d/6-.011]} color={i%2?"#98623c":"#a16b45"}/>)}
     <Block at={[0,.13,0]} size={[w*.71,.034,d*.7]} color="#cb9058"/>
   </group>;
 }

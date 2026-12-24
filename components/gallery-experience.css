@@ -166,7 +166,9 @@
   pointer-events: none;
   position: absolute;
   right: max(var(--g-inset), env(safe-area-inset-right));
-  bottom: calc(var(--g-bottom) + 14px);
+  bottom: calc(var(--g-bottom) + 3px);
+  text-align: right;
+  line-height: 1.8;
   font-size: .74rem;
   letter-spacing: .05em;
   text-shadow: 0 1px 7px #150809;

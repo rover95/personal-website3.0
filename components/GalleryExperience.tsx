@@ -11,9 +11,10 @@ import * as THREE from "three";
 import { GalleryBook } from "./GalleryBook";
 import { GalleryArchitecture } from "@/components/GalleryArchitecture";
 import { PrintReflection } from "./SunsetWing";
+import { airborne, jump, moveVisitor, type Movement } from "./galleryMotion";
 import { galleryWorks, photoSrc, type GalleryWork } from "@/components/galleryConfig";
 import {
-  findGalleryRoom, galleryObstacles, galleryPortals, galleryRooms, galleryWalls, museumRoute,
+  findGalleryRoom, floorHeight, galleryObstacles, galleryPortals, galleryRooms, galleryWalls, museumRoute,
   at, planBounds, roomFor, sightline, wallFor, walkable, type AreaId, type PlanPoint,
 } from "@/components/galleryPlan";
 import "./gallery-experience.css";
@@ -106,6 +107,8 @@ function CameraRig({input,command,drawPlan}:{input:SharedInput;command:Command;d
   const lastReport=useRef(-1);
   const motion=useRef(false);
   const manual=useRef(false);
+  const movement=useRef<Movement>({lift:0,velocity:0,running:false});
+  const moving=useRef(false);
   const lastCommand=useRef<Command|null>(null);
   useLayoutEffect(()=>{
     if(camera instanceof THREE.PerspectiveCamera){
@@ -130,6 +133,7 @@ function CameraRig({input,command,drawPlan}:{input:SharedInput;command:Command;d
     const resized=lastCommand.current===command;
     if(resized&&manual.current)return;
     manual.current=false;
+    movement.current.lift=movement.current.velocity=0;
     lastCommand.current=command;
     // For distant wings use a direct cut. Short guided walks still follow the portals.
     const far=Math.hypot(pose.current.x-next.x,pose.current.z-next.z)>30;
@@ -153,22 +157,47 @@ function CameraRig({input,command,drawPlan}:{input:SharedInput;command:Command;d
     const interrupt=()=>{manual.current=true;waypoints.current=[];destination.current=null;};
     const typing=(target:EventTarget|null)=>target instanceof HTMLElement &&
       (target.isContentEditable||Boolean(target.closest("input,textarea,select,[role=dialog],dialog[open]")));
-    const clearKeys=()=>{input.current.dirs.clear();invalidate()};
+    const stage=canvas.closest<HTMLElement>(".gallery-experience");
+    const clearKeys=()=>{
+      input.current.dirs.clear();
+      movement.current={lift:floorHeight(pose.current.x,pose.current.z),velocity:0,running:false};
+      sliding=null;
+      canvas.style.cursor="";
+      invalidate();
+    };
     const down=(e:KeyboardEvent)=>{
-      const key=keysByCode[e.code];if(!key||!input.current.enabled||typing(e.target)||e.metaKey||e.ctrlKey||e.altKey)return;
+      if(!input.current.enabled||typing(e.target)||e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;
+      movement.current.running=e.shiftKey;
+      if(e.code==="Space"){
+        // Leave Space available to activate focused controls with the keyboard.
+        if(e.target instanceof Element&&e.target.closest("button,a,[role=button]"))return;
+        e.preventDefault();
+        if(e.repeat||!jump(pose.current,movement.current))return;
+        interrupt();
+        invalidate();
+        return;
+      }
+      const key=keysByCode[e.code];
+      if(!key)return;
+      if(document.activeElement!==stage)stage?.focus({preventScroll:true});
       e.preventDefault();input.current.dirs.add(key);interrupt();invalidate();
     };
-    const up=(e:KeyboardEvent)=>{const key=keysByCode[e.code];if(key){input.current.dirs.delete(key);invalidate()}};
+    const up=(e:KeyboardEvent)=>{
+      movement.current.running=e.shiftKey;
+      const key=keysByCode[e.code];if(key){input.current.dirs.delete(key);invalidate()}
+    };
     const start=(e:PointerEvent)=>{
       if(!input.current.enabled||e.button!==0||!e.isPrimary)return;
+      stage?.focus({preventScroll:true});
       input.current.dragged=false;sliding={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY};
     };
     const move=(e:PointerEvent)=>{
       if(!sliding||sliding.id!==e.pointerId||!input.current.enabled)return;
       if(!input.current.dragged&&Math.hypot(e.clientX-sliding.x,e.clientY-sliding.y)<5)return;
       input.current.dragged=true;interrupt();
-      pose.current.yaw-=(e.clientX-sliding.lastX)*.0034;
-      pose.current.pitch=clamp(pose.current.pitch+(e.clientY-sliding.lastY)*.0031,-.62,.62);
+      const direction=e.pointerType==="mouse"?1:-1;
+      pose.current.yaw+=direction*(e.clientX-sliding.lastX)*.0034;
+      pose.current.pitch=clamp(pose.current.pitch-direction*(e.clientY-sliding.lastY)*.0031,-.62,.62);
       sliding.lastX=e.clientX;sliding.lastY=e.clientY;
       canvas.style.cursor="grabbing";invalidate();
     };
@@ -187,18 +216,13 @@ function CameraRig({input,command,drawPlan}:{input:SharedInput;command:Command;d
 
   useFrame(({clock},delta)=>{
     const dt=Math.min(.065,delta), p=pose.current;
-    const held=input.current.dirs;
-    let moveX=0,moveZ=0;
-    if(input.current.enabled&&held.size){
+    const held=input.current.dirs, mover=movement.current;
+    const inMotion=input.current.enabled&&(held.size>0||airborne(p,mover));
+    if(inMotion){
       manual.current=true;
       waypoints.current=[];destination.current=null;
-      const right=Number(held.has("e"))-Number(held.has("w"));
-      const forward=Number(held.has("n"))-Number(held.has("s"));
-      const mag=Math.max(1,Math.hypot(right,forward));
-      moveX=(Math.cos(p.yaw)*right-Math.sin(p.yaw)*forward)*dt*4.95/mag;
-      moveZ=(-Math.sin(p.yaw)*right-Math.cos(p.yaw)*forward)*dt*4.95/mag;
-      if(walkable(p.x+moveX,p.z))p.x+=moveX;
-      if(walkable(p.x,p.z+moveZ))p.z+=moveZ;
+      // The first frame of an on-demand canvas can include seconds of idle time.
+      moveVisitor(p,mover,held,Math.min(delta,moving.current ? .125 : 1/60));
     } else if(destination.current&&input.current.enabled) {
       const target=destination.current;
       const next=waypoints.current[0];
@@ -222,12 +246,13 @@ function CameraRig({input,command,drawPlan}:{input:SharedInput;command:Command;d
       p.pitch=THREE.MathUtils.damp(p.pitch,pitch,5.9,dt);
       if(!waypoints.current.length&&Math.abs(turn(p.yaw,target.yaw))<.002&&Math.abs(target.pitch-p.pitch)<.002)destination.current=null;
     }
+    moving.current=inMotion&&(held.size>0||airborne(p,mover));
     camera.rotation.set(p.pitch,p.yaw,0,"YXZ");
-    camera.position.set(p.x,eye,p.z);
+    camera.position.set(p.x,eye+mover.lift,p.z);
     if(clock.elapsedTime-lastReport.current>.06||!destination.current){
       drawPlan(p.x,p.z,p.yaw,manual.current);lastReport.current=clock.elapsedTime;
     }
-    if((held.size||destination.current)&&input.current.enabled)invalidate();
+    if(moving.current||(destination.current&&input.current.enabled))invalidate();
   });
   return null;
 }
@@ -674,7 +699,10 @@ export default function GalleryExperience() {
       <button type="button" aria-label="前往下一件作品" onClick={()=>walk(1)}><Icon name="next"/></button>
     </div>}
     {!lost&&<>
-      <p className="gallery-hint"><span>WASD</span> 移动　·　拖动环顾　·　点击放大</p>
+      <p className="gallery-hint">
+        <span>WASD</span> 移动　·　按住 <span>Shift</span> 跑动　·　空格跳跃<br/>
+        拖动环顾　·　点击照片放大
+      </p>
       <div className="gallery-touch" role="group" aria-label="触屏移动">
         {entries.map(([key,icon,label])=><button key={key} type="button" aria-label={label} data-direction={key}
           onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);toggleDir(key,true)}}
