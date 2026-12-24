@@ -477,6 +477,20 @@ const roomStops = galleryRooms.map(room => {
   return { ...room, range: ids.length > 1 ? `${ids[0]} – ${ids.at(-1)}` : ids[0]??"步道" };
 });
 
+function positionMarker(dot:SVGGElement|null,x:number,z:number,yaw:number) {
+  if(!dot)return;
+  dot.setAttribute("transform",`translate(${x} ${z}) rotate(${-yaw*180/Math.PI})`);
+  // Keep the two-character room names clear of the marker, in map units.
+  const clearance=6.8;
+  dot.ownerSVGElement?.querySelectorAll("text").forEach(label=>{
+    const dx=x-Number(label.getAttribute("x")), dz=z-Number(label.getAttribute("y"));
+    const near=Math.abs(dx)<clearance&&Math.abs(dz)<4.5;
+    const shift=near ? dx+(dx<=0?clearance:-clearance) : 0;
+    if(shift)label.setAttribute("transform",`translate(${shift} 0)`);
+    else label.removeAttribute("transform");
+  });
+}
+
 function PlanDiagram({dot,active,onVisit}:{dot:RefObject<SVGGElement|null>;active:AreaId;onVisit:(area:AreaId)=>void}) {
   const {x0,x1,z0,z1}=planBounds;
   return <svg aria-label="远处有人平面图，回廊连接山野、序厅、人物及夕阳厅" role="img" className="gallery-map-svg"
@@ -538,12 +552,12 @@ export default function GalleryExperience() {
       setActive(nearest);
     }
     posRef.current={x,z,yaw,room:area};
-    mapDot.current?.setAttribute("transform",`translate(${x} ${z}) rotate(${-yaw*180/Math.PI})`);
+    positionMarker(mapDot.current,x,z,yaw);
   },[]);
   useLayoutEffect(()=>{
     if(!planOpen)return;
     const {x,z,yaw}=posRef.current;
-    mapDot.current?.setAttribute("transform",`translate(${x} ${z}) rotate(${-yaw*180/Math.PI})`);
+    positionMarker(mapDot.current,x,z,yaw);
   },[planOpen]);
   const openWork=useCallback((work:GalleryWork)=>{
     input.current.enabled=false;input.current.dirs.clear();
