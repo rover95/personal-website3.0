@@ -1,9 +1,9 @@
 // Metres, projected onto the X/Z plane. Negative Z is north.
 // Walls, navigation and the visitor map all use this same plan.
-export type AreaId = "entry" | "atrium" | "west" | "east" | "north" | "westLink" | "eastLink" | "axisLink";
-export type GalleryTheme = "entry" | "atrium" | "forest" | "travel" | "dusk" | "link";
+export type AreaId = "entry" | "west" | "alley" | "north" | "market" | "east";
+export type GalleryTheme = "entry" | "landscape" | "alley" | "city" | "market" | "night";
 export type Rect = {x0:number;x1:number;z0:number;z1:number};
-export type GalleryRoom = Rect & {id:AreaId;label:string;en:string;code:string;height:number;theme:GalleryTheme};
+export type GalleryRoom = Rect & {id:AreaId;label:string;en:string;height:number;theme:GalleryTheme};
 export type GalleryPortal = {axis:"x"|"z";at:number;from:number;to:number;height:number;a:AreaId;b:AreaId};
 export type GalleryWall = {axis:"x"|"z";at:number;from:number;to:number;height:number;theme:GalleryTheme;partition?:boolean};
 export type GalleryObstacle = Rect & {kind:"bench"|"garden"};
@@ -11,33 +11,37 @@ export type PlanPoint = {x:number;z:number};
 
 export const wallThickness=.18;
 export const galleryRooms: GalleryRoom[] = [
-  {id:"entry",label:"序厅",en:"Overture",code:"00",x0:-6.8,x1:6.8,z0:4,z1:20,height:6.6,theme:"entry"},
-  {id:"atrium",label:"天光中庭",en:"Light Court",code:"00",x0:-7,x1:7,z0:-8,z1:4,height:8,theme:"atrium"},
-  {id:"west",label:"林间",en:"Among Trees",code:"01",x0:-20,x1:-7,z0:-7,z1:6,height:5.7,theme:"forest"},
-  {id:"east",label:"行旅",en:"Wanderings",code:"02",x0:7,x1:20,z0:-7,z1:6,height:6.1,theme:"travel"},
-  {id:"north",label:"暮色",en:"Afterlight",code:"03",x0:-13,x1:13,z0:-23,z1:-11,height:6.2,theme:"dusk"},
-  {id:"westLink",label:"西回廊",en:"West Passage",code:"",x0:-12.5,x1:-8.2,z0:-11,z1:-7,height:3.75,theme:"link"},
-  {id:"eastLink",label:"东回廊",en:"East Passage",code:"",x0:8.2,x1:12.5,z0:-11,z1:-7,height:3.75,theme:"link"},
-  {id:"axisLink",label:"光廊",en:"Light Passage",code:"",x0:-2.6,x1:2.6,z0:-11,z1:-8,height:4.5,theme:"link"},
+  {id:"entry",label:"序厅",en:"Introduction",x0:-9.4,x1:9.4,z0:-8,z1:11,height:8,theme:"entry"},
+  {id:"west",label:"山野",en:"Landscapes",x0:-32.4,x1:-9.4,z0:-8,z1:14.5,height:6.9,theme:"landscape"},
+  {id:"alley",label:"街巷",en:"Old Streets",x0:-24.8,x1:-10,z0:-25.8,z1:-8,height:4.65,theme:"alley"},
+  {id:"north",label:"城中",en:"In the City",x0:-10,x1:10,z0:-30,z1:-8,height:7.5,theme:"city"},
+  {id:"market",label:"夜街",en:"After Dark",x0:10,x1:25.8,z0:-24.8,z1:-8,height:4.55,theme:"market"},
+  {id:"east",label:"光影",en:"Light and Shadow",x0:9.4,x1:32.4,z0:-8,z1:16.5,height:6.8,theme:"night"},
 ];
-export const galleryPortals: GalleryPortal[]=[
-  {axis:"z",at:4,from:-6.28,to:-4.25,height:3.95,a:"entry",b:"atrium"},
-  {axis:"z",at:4,from:4.25,to:6.28,height:3.95,a:"entry",b:"atrium"},
-  {axis:"x",at:-7,from:-3.8,to:.4,height:4.2,a:"atrium",b:"west"},
-  {axis:"x",at:7,from:-3.8,to:.4,height:4.2,a:"atrium",b:"east"},
-  {axis:"z",at:-8,from:-2.46,to:2.46,height:4.3,a:"atrium",b:"axisLink"},
-  {axis:"z",at:-11,from:-2.46,to:2.46,height:4.3,a:"axisLink",b:"north"},
-  {axis:"z",at:-7,from:-12.3,to:-8.4,height:3.55,a:"west",b:"westLink"},
-  {axis:"z",at:-11,from:-12.3,to:-8.4,height:3.55,a:"westLink",b:"north"},
-  {axis:"z",at:-7,from:8.4,to:12.3,height:3.55,a:"east",b:"eastLink"},
-  {axis:"z",at:-11,from:8.4,to:12.3,height:3.55,a:"eastLink",b:"north"},
+export const galleryPortals: GalleryPortal[] = [
+  {axis:"x",at:-9.4,from:-6.4,to:-1.25,height:4.9,a:"entry",b:"west"},
+  {axis:"x",at:9.4,from:-6.4,to:-1.25,height:4.9,a:"entry",b:"east"},
+  {axis:"z",at:-8,from:6.2,to:8.82,height:5.1,a:"entry",b:"north"},
+  {axis:"z",at:-8,from:-18.2,to:-13.8,height:3.55,a:"west",b:"alley"},
+  {axis:"x",at:-10,from:-18.7,to:-14.4,height:3.55,a:"alley",b:"north"},
+  {axis:"x",at:10,from:-18.7,to:-14.4,height:3.55,a:"north",b:"market"},
+  {axis:"z",at:-8,from:13.6,to:18.2,height:3.55,a:"east",b:"market"},
 ];
-export const galleryObstacles: GalleryObstacle[]=[
-  {x0:-1.71,x1:1.71,z0:10,z1:10.76,kind:"bench"},
-  {x0:3.55,x1:5.76,z0:-6.85,z1:-4.8,kind:"garden"},
-  {x0:-14.7,x1:-11.4,z0:.82,z1:1.56,kind:"bench"},
-  {x0:12.2,x1:15.6,z0:.35,z1:1.08,kind:"bench"},
-  {x0:-2.2,x1:2.2,z0:-17.1,z1:-16.3,kind:"bench"},
+export const galleryObstacles: GalleryObstacle[] = [
+  {x0:-6.1,x1:-2.25,z0:-2.15,z1:-1.4,kind:"bench"},
+  {x0:6.8,x1:8.64,z0:6.6,z1:9.8,kind:"garden"},
+  {x0:-24,x1:-19.8,z0:7.8,z1:8.56,kind:"bench"},
+  {x0:-15.9,x1:-12.9,z0:-12.7,z1:-12,kind:"bench"},
+  {x0:1.1,x1:5.3,z0:-20.9,z1:-20.12,kind:"bench"},
+  {x0:-8.6,x1:-5.5,z0:-11.8,z1:-9.5,kind:"garden"},
+  {x0:13.8,x1:16.8,z0:-18.35,z1:-17.66,kind:"bench"},
+  {x0:21.35,x1:25.85,z0:9.1,z1:9.88,kind:"bench"},
+];
+
+// Freestanding walls split the long sightlines without closing the two loops.
+const displayWalls: GalleryWall[] = [
+  {axis:"z",at:1,from:-25.7,to:-17.6,height:4.7,theme:"landscape"},
+  {axis:"x",at:18.6,from:-1.4,to:6.2,height:4.05,theme:"night"},
 ];
 
 export const galleryWalls:GalleryWall[]=(()=>{
@@ -47,7 +51,7 @@ export const galleryWalls:GalleryWall[]=(()=>{
     {axis:"z" as const,at:r.z0,from:r.x0,to:r.x1,room:r},
     {axis:"z" as const,at:r.z1,from:r.x0,to:r.x1,room:r},
   ]));
-  const walls:GalleryWall[]=[];
+  const walls:GalleryWall[]=[...displayWalls];
   for(const [axis,at] of Array.from(new Map(edges.map(e=>[e.axis+":"+e.at,[e.axis,e.at] as const])).values())){
     const group=edges.filter(e=>e.axis===axis&&e.at===at);
     const openings=galleryPortals.filter(p=>p.axis===axis&&p.at===at);
@@ -63,7 +67,7 @@ export const galleryWalls:GalleryWall[]=(()=>{
   return walls;
 })();
 
-export const planBounds={x0:-20.7,x1:20.7,z0:-23.7,z1:20.7};
+export const planBounds={x0:-33.2,x1:33.2,z0:-30.8,z1:17.3};
 export const walkRadius=.31;
 export function findGalleryRoom(x:number,z:number){
   return galleryRooms.find(r=>x>=r.x0&&x<=r.x1&&z>=r.z0&&z<=r.z1);
@@ -95,6 +99,8 @@ const anchors:PlanPoint[]=[
     const mid=(p.from+p.to)/2;
     return p.axis==="x"?[{x:p.at-.58,z:mid},{x:p.at+.58,z:mid}]:[{x:mid,z:p.at-.58},{x:mid,z:p.at+.58}];
   }),
+  ...displayWalls.flatMap(w=>[w.from-.6,w.to+.6].flatMap(end=>
+    [w.at-.6,w.at+.6].map(side=>w.axis==="x"?{x:side,z:end}:{x:end,z:side}))),
   ...galleryObstacles.flatMap(o=>[o.x0-.54,o.x1+.54].flatMap(x=>[o.z0-.54,o.z1+.54].map(z=>({x,z})))),
 ].filter(p=>walkable(p.x,p.z));
 const links=anchors.map((a,i)=>anchors.map((b,j)=>i!==j&&clearSegment(a,b)?distance(a,b):Infinity));

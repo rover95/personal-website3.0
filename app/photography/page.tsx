@@ -8,7 +8,7 @@ const GalleryExperience = dynamic(() => import("@/components/GalleryExperience")
   ssr: false,
   loading: () => (
     <div className="gallery-stage-loading" role="status">
-      <span lang="en">Where Light Falls</span>
+      <span lang="en">Someone in the Distance</span>
       <span>正在布展</span>
     </div>
   ),
@@ -28,8 +28,7 @@ export default function PhotographyPage() {
         </Link>
         <h1 className="gallery-route-title" id="gallery-route-title">
           <span lang="en">Rovelast</span>
-          <span>摄影个展</span>
-          <span className="sr-only">光的去向</span>
+          <span>远处有人</span>
         </h1>
       </div>
     </main>

@@ -10,14 +10,14 @@ type Theme = (typeof galleryRooms)[number]["theme"];
 type Room = (typeof galleryRooms)[number];
 type Surface = "floor" | "wall" | "lid" | "sky";
 type SkinKit = Record<Theme, Record<Surface, THREE.ShaderMaterial>>;
-const themes = ["entry", "atrium", "forest", "travel", "dusk", "link"] as const;
+const themes = ["entry", "city", "landscape", "night", "alley", "market"] as const;
 const tones: Record<Theme, [string, string, string]> = {
-  entry: ["#b9ad9d", "#ede5d8", "#d8cdbd"],
-  atrium: ["#c6bcad", "#f4eee3", "#e2d8c9"],
-  forest: ["#a18568", "#b7bcb0", "#bcb8aa"],
-  travel: ["#b69c87", "#e0c9ac", "#d5bca5"],
-  dusk: ["#645856", "#47474e", "#36343c"],
-  link: ["#968778", "#b0a597", "#918578"],
+  entry: ["#aea598", "#e4dacb", "#cebea7"],
+  landscape: ["#ae956f", "#d4d9cc", "#cecbbf"],
+  city: ["#97877a", "#dac3ac", "#cdb8a5"],
+  night: ["#655c58", "#42474b", "#38383b"],
+  alley: ["#a5957f", "#d3c5b3", "#c5b6a4"],
+  market: ["#72645b", "#65564b", "#51443c"],
 };
 const stoneVertex = /* glsl */ `
   varying vec3 p;
@@ -72,8 +72,8 @@ const stoneFragment = /* glsl */ `
       float ao=1.-.39*exp(-min(gap.x,gap.y)*3.6);
       c=(c+detail+grit)*(.52+.53*daylight)*ao*(1.-masonry*.21);
       // Sunlight through the skylight, projected across the stone paving.
-      if(tone<4.){
-        vec2 ray=(q-room.xy)+vec2(-2.4+1.04*(q.y-room.y),.5);
+      if(tone<3.){
+        vec2 ray=(q-room.xy)+vec2(-3.+.86*(q.y-room.y),1.6);
         float light=(1.-smoothstep(2.9,3.2,abs(ray.x)))*(1.-smoothstep(4.6,5.0,abs(ray.y)));
         float fins=1.-.69*(1.-smoothstep(.023,.065,abs(fract(ray.y/1.22)-.5)));
         c+=vec3(.58,.47,.33)*light*fins;
@@ -90,9 +90,13 @@ const stoneFragment = /* glsl */ `
       float glow=oval(vec2((p.y-3.3)/2.8,(run-1.)/15.));
       c=(c+dust)*ao*(side+.23*glow);
       if(tone==0.){
-        float sun=(1.-smoothstep(1.24,1.42,abs(p.z+.94*p.y-13.6)));
-        if(n.x<-.5)c+=vec3(.56,.47,.34)*sun;
-        c*=1.-.25*exp(-abs(6.6-p.y)*2.);
+        if(n.z>.5 && p.z<0.){
+          // Midnight plaster and the broad wash over the exhibition title.
+          float wash=oval(vec2((p.x+6.12)/2.85,(p.y-4.95)/4.4));
+          c=(vec3(.021,.049,.065)+.38*dust)*ao+vec3(.064,.068,.060)*wash;
+          c+=vec3(.055,.041,.025)*exp(-p.y*3.);
+        }
+        c*=1.-.35*exp(-abs(8.-p.y)*1.7);
       }
     }else if(kind<2.5){
       c=(c+grit)*(.41+.33*daylight);
@@ -174,20 +178,16 @@ function Roof({ room, kit, finishes }: { room: Room; kit: SkinKit; finishes: Fin
   const {x0,x1,z0,z1,height:h,theme}=room;
   const x=(x0+x1)/2, z=(z0+z1)/2, w=x1-x0, d=z1-z0;
   const m=kit[theme];
-  if (theme==="link" || theme==="dusk" || w<4 || d<4) {
-    const slot = Math.max(0, Math.min(3.8,d-.92));
+  if (theme==="night" || theme==="market" || theme==="alley") {
     return <group>
       {horizontal(x0,x1,z0,z1,h,m.lid)}
-      {slot > .3 && <Box p={[x,h-.027,z]} size={[.051,.018,slot]} material={finishes.lamp} />}
-      {theme==="dusk" && [-.34,.34].map(side =>
-        <Box key={side} p={[x+w*side,h-.084,z]} size={[.069,.042,d*.77]} material={finishes.rail} />)}
+      {[-.34,.34].map(side =>
+        <Box key={side} p={[x+w*side,h-.06,z]} size={[.045,.035,d*.74]} material={finishes.lamp} />)}
     </group>;
   }
-  // At the atrium this reads as a long lantern; the smaller galleries
-  // repeat the detail at a quieter scale and use a different opening ratio.
-  const sw=w*(theme==="entry"?.54:theme==="atrium"?.53:theme==="forest"?.30:.47);
-  const sd=d*(theme==="entry"?.70:theme==="atrium"?.73:theme==="forest"?.62:.57);
-  const hx=sw/2, hz=sd/2, lift=theme==="atrium"?.85:.56;
+  const sw=w*(theme==="entry"?.53:theme==="city"?.63:.47);
+  const sd=d*(theme==="entry"?.68:.58);
+  const hx=sw/2, hz=sd/2, lift=.7;
   return <group>
     {horizontal(x0,x-hx,z0,z1,h,m.lid)}
     {horizontal(x+hx,x1,z0,z1,h,m.lid)}
@@ -262,13 +262,20 @@ export function GalleryArchitecture() {
   useEffect(()=>()=>{ Object.values(kit).forEach(row=>Object.values(row).forEach(m=>m.dispose())); },[kit]);
   useEffect(()=>()=>{ mat.contact.alphaMap?.dispose(); Object.values(mat).forEach(m=>m.dispose()); },[mat]);
   return (
-    <group name="光的去向 · Where Light Falls">
+    <group name="远处有人 · Someone in the Distance">
       <hemisphereLight args={["#fff4e8","#776356",1.45]} />
       <directionalLight position={[-5,10,4]} intensity={1.96} color="#fff0df" />
       {galleryRooms.map(room => <group key={room.id} name={room.en}>
         {horizontal(room.x0,room.x1,room.z0,room.z1,0,kit[room.theme].floor,up)}
         <Roof room={room} kit={kit} finishes={mat} />
       </group>)}
+      <group name="Foyer lighting">
+        <Box p={[-1.6,.12,-7.87]} size={[15.5,.027,.05]} material={mat.lamp}/>
+        <Box p={[-6.23,7.8,-6.03]} size={[4.35,.045,.065]} material={mat.black}/>
+        {[-7.7,-6.23,-4.76].map(x=><mesh key={x} position={[x,7.65,-6.03]} rotation={[.6,0,0]} material={mat.black}>
+          <cylinderGeometry args={[.084,.092,.3,16]}/>
+        </mesh>)}
+      </group>
       {/* A solid wall must intercept rays before they reach a print in the next room. */}
       <group onClick={event=>event.stopPropagation()} onPointerMove={event=>event.stopPropagation()}>
         {galleryWalls.map(({axis,at,from,to,height,theme},i) => {
@@ -279,12 +286,12 @@ export function GalleryArchitecture() {
           </group>;
         })}
         {galleryPortals.map(({axis,at,from,to,height,a,b},i) => {
-          const one=galleryRooms.find(s=>s.id===a), two=galleryRooms.find(s=>s.id===b);
-          const roof=Math.max(one?.height??height,two?.height??height);
+          const one=galleryRooms.find(s=>s.id===a)!, two=galleryRooms.find(s=>s.id===b)!;
+          const roof=Math.max(one.height,two.height);
           const w=to-from,t=(from+to)/2;
           return <group key={i} name={`Threshold: ${a} → ${b}`}>
             {roof>height && <Box p={along(axis,at,(height+roof)/2,t)} size={span(axis,wallThickness,roof-height,w)}
-              material={wallFaces(kit,axis,at,t,one?.theme??"link")} />}
+              material={wallFaces(kit,axis,at,t,one.theme)} />}
             <Box p={along(axis,at,height+.022,t)} size={span(axis,wallThickness+.078,.05,w+.085)} material={mat.rail} />
             {[from-.020,to+.020].map(edge => <Box key={edge} p={along(axis,at,(height+.001)/2,edge)}
               size={span(axis,wallThickness+.077,height-.001,.042)} material={mat.rail} />)}
@@ -300,12 +307,13 @@ export function GalleryArchitecture() {
         const room=galleryRooms.find(r=>r.id===work.room)!;
         const [x,,z]=work.position;
         const count=work.maxSize[0]>5.5?3:work.maxSize[0]>3.6?2:1;
+        const offset=room.height<5?1.38:1.96;
         const width=Math.min(work.maxSize[0],work.aspect*work.maxSize[1]);
         return <group key={work.id} position={[x,room.height-.22,z]} rotation={[0,work.yaw,0]}>
-          <Box p={[0,0,1.96]} size={[width+.62,.045,.063]} material={mat.black}/>
-          {[-1,1].map(side=><Box key={side} p={[side*width*.43,.11,1.96]} size={[.018,.22,.018]} material={mat.black}/>)}
+          <Box p={[0,0,offset]} size={[width+.62,.045,.063]} material={mat.black}/>
+          {[-1,1].map(side=><Box key={side} p={[side*width*.43,.11,offset]} size={[.018,.22,.018]} material={mat.black}/>)}
           {Array.from({length:count},(_,i)=>
-            <group key={i} position={[width*((i+.5)/count-.5),-.1,1.96]} rotation={[.56,0,0]}>
+            <group key={i} position={[width*((i+.5)/count-.5),-.1,offset]} rotation={[.56,0,0]}>
               <mesh material={mat.black}><cylinderGeometry args={[.084,.092,.29,16]}/></mesh>
               <mesh position={[0,-.148,0]} rotation={[Math.PI/2,0,0]} material={mat.lamp}><circleGeometry args={[.076,16]}/></mesh>
             </group>)}

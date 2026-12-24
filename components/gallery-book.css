@@ -1,0 +1,142 @@
+.gallery-book {
+  --page-edge: clamp(22px, 7vw, 148px);
+  --head-height: calc(76px + env(safe-area-inset-top));
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  color: #282c29;
+  background: #f9f8f3;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  font-size: .92rem;
+}
+.gallery-book > header, .gallery-book > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-block-end: 1px solid var(--g-rule);
+}
+.gallery-book > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: var(--head-height);
+  padding: env(safe-area-inset-top) 4vw 0;
+  background: #f9f8f3f2;
+  backdrop-filter: blur(16px);
+}
+.gallery-book > header div {
+  font: 600 1.3rem "Songti SC", serif;
+  letter-spacing: .13em;
+}
+.gallery-book small, .book-heading span {
+  font: 450 .77rem var(--font-sans),sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .09em;
+  color: #777065;
+}
+.gallery-book > header small { margin-left: 14px; }
+.gallery-book nav {
+  position: absolute;
+  display: flex;
+  gap: clamp(8px,2.25vw,48px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.gallery-book nav button { padding: 10px 6px; font-size: .86rem; letter-spacing: .14em; }
+.gallery-book nav button[aria-current], .gallery-book nav button:hover { box-shadow: inset 0 -1px; }
+.book-close, .gallery-book .gallery-go { display: inline-flex; align-items: center; gap: 9px; font-size: .79rem; }
+.book-close { height: 42px; padding-left: 8px; }
+.gallery-book > section {
+  width: min(calc(100% - 2 * var(--page-edge)), 1440px);
+  margin-inline: auto;
+  scroll-margin-top: var(--head-height);
+  padding-block: clamp(32px, 6vw, 116px);
+}
+.gallery-book > section + section { border-top: 1px solid var(--g-rule); }
+.book-spread {
+  display: flex;
+  align-items: center;
+  gap: clamp(22px, 3.6vw, 76px);
+}
+.book-spread + .book-spread { margin-top: clamp(38px, 6vw, 104px); }
+.book-heading { flex: 0 0 28%; align-self: center; }
+.book-heading h2 {
+  font: 500 clamp(3.5rem, 6vw, 7rem)/1.14 "Songti SC",serif;
+  letter-spacing: .11em;
+  margin: 24px 0 5px;
+}
+.book-heading em { display: block; font: italic 500 clamp(1.5rem, 2.6vw, 3rem) var(--font-display),Georgia,serif; }
+.book-heading span { display: block; margin-top: 45px; }
+.book-spread figure { flex-basis: 0; min-width: 0; }
+.book-spread figure:only-of-type[data-portrait=false]:nth-child(2) { max-width: 94vh; margin-left: auto; }
+.book-spread figure[data-portrait=true] { max-width: 50vh; }
+.book-spread:has(figure[data-portrait=true]) { justify-content: center; }
+.book-spread:has(.book-heading) { justify-content: space-between; }
+.book-spread:is([data-room="alley"], [data-room="market"]) {
+  max-width: 76%;
+  margin-inline: auto;
+}
+.book-spread[data-room="alley"]:has(.book-heading) { max-width: 92%; margin-left: 0; }
+.book-spread[data-room="alley"] figure:only-child { max-width: 65%; margin-inline: auto; }
+.book-image, .book-image img { display: block; width: 100%; }
+.gallery-book .book-image { cursor: zoom-in; }
+.book-image img { height: auto; object-fit: contain; background: #f0eee6; }
+.book-spread figcaption {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  letter-spacing: .07em;
+  font-size: .93rem;
+  min-height: 49px;
+}
+.gallery-book .gallery-go { margin-left: auto; color: #71695f; min-height: 44px; padding-inline: 8px 0; }
+.gallery-book .gallery-go:hover { color: #171b16; text-decoration: underline; }
+.gallery-book > footer {
+  padding: 32px var(--page-edge) max(32px,env(safe-area-inset-bottom));
+  border-top: 1px solid var(--g-rule);
+  font-size: .82rem;
+  color: #69655a;
+}
+@media (max-width: 960px) {
+  .book-spread:is([data-room="alley"], [data-room="market"]) { max-width: 91%; }
+  .gallery-book > header small, .gallery-go span { display: none; }
+  .gallery-book .gallery-go { justify-content: end; min-width: 36px; }
+  .book-spread figcaption { gap: 8px; font-size: .82rem; }
+}
+@media (max-width: 660px) {
+  .gallery-book { --head-height: calc(60px + env(safe-area-inset-top)); --page-edge: 5vw; }
+  .gallery-book > header div { font-size: .96rem; letter-spacing: .08em; }
+  .gallery-book nav { left: 56%; gap: 7px; }
+  .gallery-book nav button { font-size: .77rem; padding: 10px 5px; letter-spacing: .07em; }
+  .book-close { width: 36px; justify-content: end; }
+  .book-close span { display: none; }
+  .book-heading { display: flex; flex-basis: 100%; align-items: baseline; gap: 12px; white-space: nowrap; }
+  .book-heading h2 { font-size: 2rem; margin: 0; }
+  .book-heading em { font-size: 1.16rem; }
+  .book-heading span { margin: 0 0 0 auto; white-space: nowrap; }
+  .book-heading small { display: none; }
+  .book-spread { flex-wrap: wrap; gap: 22px 14px; }
+  .book-spread figure { flex-basis: 100%; }
+  .book-spread figure[data-portrait=true] { max-width: 81%; margin-inline: auto; }
+  .book-spread:has(figure[data-portrait=true] + figure[data-portrait=true]) figure { flex-basis: 40%; }
+  .book-spread[data-room="alley"]:has(.book-heading) { margin-inline: auto; }
+  .book-spread[data-room="alley"] figure:only-child { max-width: 92%; }
+  .book-spread + .book-spread { margin-top: 22px; }
+  .book-spread figcaption { gap: 6px; letter-spacing: 0; min-height: 40px; }
+  .book-spread figcaption small { font-size: .68rem; }
+}
+@media (max-width: 365px) {
+  .book-heading span { display: none; }
+  .gallery-book nav { left: 58%; }
+  .gallery-book nav button { padding-inline: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gallery-book { scroll-behavior: auto; }
+}
