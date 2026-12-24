@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
+import { galleryWorks } from "./galleryConfig";
 import { galleryObstacles, galleryPortals, galleryRooms, galleryWalls, wallThickness } from "./galleryPlan";
 
 type Point = [number, number, number];
@@ -11,12 +12,12 @@ type Surface = "floor" | "wall" | "lid" | "sky";
 type SkinKit = Record<Theme, Record<Surface, THREE.ShaderMaterial>>;
 const themes = ["entry", "atrium", "forest", "travel", "dusk", "link"] as const;
 const tones: Record<Theme, [string, string, string]> = {
-  entry: ["#8f8271", "#b1a18c", "#928475"],
-  atrium: ["#c1b49e", "#e0d5c4", "#c7bba9"],
-  forest: ["#997e63", "#c8b9a2", "#b4a088"],
-  travel: ["#b0a08a", "#dfd4c1", "#cdc0ab"],
-  dusk: ["#625b5f", "#a3989b", "#73686f"],
-  link: ["#918471", "#b9aa95", "#a09380"],
+  entry: ["#b9ad9d", "#ede5d8", "#d8cdbd"],
+  atrium: ["#c6bcad", "#f4eee3", "#e2d8c9"],
+  forest: ["#a18568", "#b7bcb0", "#bcb8aa"],
+  travel: ["#b69c87", "#e0c9ac", "#d5bca5"],
+  dusk: ["#645856", "#47474e", "#36343c"],
+  link: ["#968778", "#b0a597", "#918578"],
 };
 const stoneVertex = /* glsl */ `
   varying vec3 p;
@@ -35,6 +36,7 @@ const stoneFragment = /* glsl */ `
   uniform vec3 base;
   uniform float kind;
   uniform float tone;
+  uniform vec4 room;
 
   float hash(vec2 a){
     vec3 v=fract(a.xyx*.1031);
@@ -54,34 +56,49 @@ const stoneFragment = /* glsl */ `
   float oval(vec2 q){ return exp(-dot(q,q)); }
   void main(){
     vec3 c=base;
-    float fromEdge=min(min(st.x,1.-st.x),min(st.y,1.-st.y));
-    float daylight=oval((st-vec2(.48,.56))/vec2(.35,.47));
+    vec2 edge=abs(p.xz-room.xy);
+    vec2 gap=max(room.zw-edge,0.);
+    float daylight=oval((p.xz-room.xy)/(room.zw*vec2(.7,.85)));
+    float grit=(hash(floor(p.xz*260.+p.y*529.))-.5)*.012;
     if(kind<.5){
       vec2 q=p.xz;
-      float t0=(q.y+.38)/(tone==2. ? .22:1.5);
-      float t1=(q.x+mod(floor(t0),2.)*.89)/(tone==2. ? 2.08:1.78);
-      float masonry=max(joint(t0,.003),joint(t1,.003));
+      float t0=(q.y+.38)/(tone==2. ? .22:1.85);
+      float t1=(q.x+mod(floor(t0),2.)*.89)/(tone==2. ? 2.08:2.25);
+      float masonry=max(joint(t0,.0013),joint(t1,.0013));
       float tile=hash(vec2(floor(t1),floor(t0)));
       float fossil=materialNoise(q*.91+materialNoise(q*.29)*2.1);
       float woodGrain=filteredSin(q.y*220.+materialNoise(q*vec2(1.3,10.))*5.+filteredSin(q.x*.9));
-      float detail=(fossil-.5)*.025+(tile-.5)*.038+woodGrain*(tone==2.?.011:.002);
-      c=(c+detail)*(mix(.65,1.,smoothstep(.0,.10,fromEdge))+.30*daylight)*(1.-masonry*.32);
+      float detail=(fossil-.5)*.024+(tile-.5)*.022+woodGrain*(tone==2.?.011:.0015);
+      float ao=1.-.39*exp(-min(gap.x,gap.y)*3.6);
+      c=(c+detail+grit)*(.52+.53*daylight)*ao*(1.-masonry*.21);
+      // Sunlight through the skylight, projected across the stone paving.
+      if(tone<4.){
+        vec2 ray=(q-room.xy)+vec2(-2.4+1.04*(q.y-room.y),.5);
+        float light=(1.-smoothstep(2.9,3.2,abs(ray.x)))*(1.-smoothstep(4.6,5.0,abs(ray.y)));
+        float fins=1.-.69*(1.-smoothstep(.023,.065,abs(fract(ray.y/1.22)-.5)));
+        c+=vec3(.58,.47,.33)*light*fins;
+        vec3 rayDir=reflect(normalize(p-cameraPosition),vec3(0,1,0));
+        vec2 ceiling=p.xz+rayDir.xz*6.6/max(.01,rayDir.y)-room.xy;
+        c+=vec3(.18,.17,.16)*oval(ceiling/vec2(3.1,4.9));
+      }
     }else if(kind<1.5){
       float run=mix(p.x,p.z,step(.5,abs(n.x)));
       vec2 q=vec2(run,p.y);
-      float dust=materialNoise(q*.71)*.028 + materialNoise(q*4.15)*.013
-        + filteredSin(run*59.+materialNoise(q*2.6)*4.)*.0017;
-      float low=1.-exp(-max(0.,p.y)*1.75)*.26;
-      float falloff= tone==4. ? .26 : .10;
-      float side=.96+sign(n.x-n.z)*.04;
-      float bounce=.07+falloff*exp(-pow(abs(p.y-2.55)*(tone==4.?.77:.44),2.));
-      float stria=tone==0.?joint((p.y+.02)/.49,.0025)*.13:0.;
-      c=(c+dust)*(low*side+bounce)*(1.-stria);
+      float dust=(materialNoise(q*.87)-.5)*.025+(materialNoise(q*7.3)-.5)*.011+grit;
+      float ao=1.-exp(-max(0.,p.y)*2.7)*.39;
+      float side=abs(n.x)>.5 ? (n.x>0.?.60:.48):.69;
+      float glow=oval(vec2((p.y-3.3)/2.8,(run-1.)/15.));
+      c=(c+dust)*ao*(side+.23*glow);
+      if(tone==0.){
+        float sun=(1.-smoothstep(1.24,1.42,abs(p.z+.94*p.y-13.6)));
+        if(n.x<-.5)c+=vec3(.56,.47,.34)*sun;
+        c*=1.-.25*exp(-abs(6.6-p.y)*2.);
+      }
     }else if(kind<2.5){
-      c=(c+(materialNoise(p.xz*1.17)-.5)*.024)*(.67+.20*daylight);
+      c=(c+grit)*(.41+.33*daylight);
     }else{
-      float shade=1.-.31*pow(abs(st.x-.5)*2.,4.)-.22*pow(abs(st.y-.5)*2.,5.);
-      c=(vec3(1.55,1.48,1.33)+(materialNoise(p.xz*3.)-.45)*.047)*shade;
+      float shade=1.-.21*pow(abs(st.x-.5)*2.,4.)-.13*pow(abs(st.y-.5)*2.,5.);
+      c=vec3(3.8,4.0,4.25)*shade;
     }
     gl_FragColor=vec4(c,1.);
     #include <tonemapping_fragment>
@@ -90,12 +107,16 @@ const stoneFragment = /* glsl */ `
 `;
 
 function createKit() {
-  return Object.fromEntries(themes.map((theme, tone) => [theme,
+  return Object.fromEntries(themes.map((theme, tone) => {
+    const {x0,x1,z0,z1}=galleryRooms.find(r=>r.theme===theme)!;
+    const room=new THREE.Vector4((x0+x1)/2,(z0+z1)/2,(x1-x0)/2,(z1-z0)/2);
+    return [theme,
     Object.fromEntries((["floor", "wall", "lid", "sky"] as const).map((surface, kind) => [surface, new THREE.ShaderMaterial({
       vertexShader: stoneVertex, fragmentShader: stoneFragment,
-      uniforms: { base: { value: new THREE.Color(tones[theme][Math.min(kind, 2)]) }, kind: { value: kind }, tone: { value: tone } },
+      uniforms: { room: {value:room}, base: { value: new THREE.Color(tones[theme][Math.min(kind, 2)]) }, kind: { value: kind }, tone: { value: tone } },
     })])),
-  ])) as SkinKit;
+    ];
+  })) as SkinKit;
 }
 
 function Plane({ p, size, r, material }: { p: Point; size: [number, number]; r?: Point; material: THREE.Material }) {
@@ -140,11 +161,12 @@ function contactTexture() {
 function createFinishes() {
   const rough = (color:string, roughness=.9, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
   return {
-    rail:rough("#635448",.62,.34), dark:rough("#35302b"), sandstone:rough("#b8a486"),
-    skylight:rough("#c1b29a"), oak:rough("#6f4d32",.76), soil:rough("#41392a"),
+    rail:rough("#857767",.64,.14), dark:rough("#312e29"), sandstone:rough("#b8a486"),
+    skylight:rough("#efeadf"), oak:rough("#956541",.72), soil:rough("#41392a"),
     contact:new THREE.MeshBasicMaterial({color:"#201914",alphaMap:contactTexture(),transparent:true,opacity:.38,depthWrite:false,toneMapped:false}),
     lamp:new THREE.MeshBasicMaterial({color:"#fff2dc",toneMapped:false}), stem:rough("#676044"),
     leafWhite:rough("#ffffff"),
+    trim:rough("#b3a693"), black:rough("#201e1c"),
   };
 }
 
@@ -152,7 +174,7 @@ function Roof({ room, kit, finishes }: { room: Room; kit: SkinKit; finishes: Fin
   const {x0,x1,z0,z1,height:h,theme}=room;
   const x=(x0+x1)/2, z=(z0+z1)/2, w=x1-x0, d=z1-z0;
   const m=kit[theme];
-  if (theme==="entry" || theme==="link" || theme==="dusk" || w<4 || d<4) {
+  if (theme==="link" || theme==="dusk" || w<4 || d<4) {
     const slot = Math.max(0, Math.min(3.8,d-.92));
     return <group>
       {horizontal(x0,x1,z0,z1,h,m.lid)}
@@ -163,8 +185,8 @@ function Roof({ room, kit, finishes }: { room: Room; kit: SkinKit; finishes: Fin
   }
   // At the atrium this reads as a long lantern; the smaller galleries
   // repeat the detail at a quieter scale and use a different opening ratio.
-  const sw=w*(theme==="atrium"?.39:theme==="forest"?.30:.47);
-  const sd=d*(theme==="atrium"?.73:theme==="forest"?.62:.57);
+  const sw=w*(theme==="entry"?.54:theme==="atrium"?.53:theme==="forest"?.30:.47);
+  const sd=d*(theme==="entry"?.70:theme==="atrium"?.73:theme==="forest"?.62:.57);
   const hx=sw/2, hz=sd/2, lift=theme==="atrium"?.85:.56;
   return <group>
     {horizontal(x0,x-hx,z0,z1,h,m.lid)}
@@ -178,19 +200,22 @@ function Roof({ room, kit, finishes }: { room: Room; kit: SkinKit; finishes: Fin
       <Box p={[x+s*(hx+.074),h-.021,z]} size={[.14,.042,sd+.26]} material={finishes.rail} />
       <Box p={[x,h-.021,z+s*(hz+.072)]} size={[sw+.29,.042,.14]} material={finishes.rail} />
     </group>)}
-    {(theme==="atrium"?[-.30,0,.30]:[-.23,.23]).map(s =>
-      <Box key={s} p={[x,h+lift-.049,z+s*sd]} size={[sw,.028,.037]} material={finishes.rail} />)}
+    {Array.from({length:9},(_,i)=>
+      <Box key={i} p={[x,h+lift*.46,z+(i-4)*sd/10]} size={[sw,lift*.24,.065]} material={finishes.skylight} />)}
+    {[-1,1].map(side=><Box key={side} p={[x+side*(hx+.22),h-.02,z]} size={[.048,.04,d]} material={finishes.lamp}/>)}
   </group>;
 }
 
 function Bench({ b, mat }: { b:(typeof galleryObstacles)[number]; mat:Finishes }) {
   const x=(b.x0+b.x1)/2,z=(b.z0+b.z1)/2,w=b.x1-b.x0,d=b.z1-b.z0;
-  const horizontal=w>=d;
   return <group name="Gallery bench">
-    <Box p={[x,.44,z]} size={[w,.12,d]} material={mat.oak} />
+    {Array.from({length:5},(_,i)=>
+      <Box key={i} p={[x,.46,z+(i-2)*d/5]} size={[w,.11,d/5-.012]} material={mat.oak} />)}
     <Box p={[x,.361,z]} size={[w*.93,.038,d*.88]} material={mat.dark} />
-    {[-1,1].map(s => <Box key={s} p={[x+(horizontal?w*.37*s:0),.175,z+(horizontal?0:d*.37*s)]}
-      size={[horizontal?.12:w*.70,.35,horizontal?d*.70:.12]} material={mat.dark} />)}
+    {[-1,1].map(s => <group key={s} position={[x+w*.37*s,0,z]}>
+      <Box p={[0,.175,0]} size={[.12,.35,d*.70]} material={mat.dark} />
+      {horizontal(-.48,.48,-d,d,.006,mat.contact,up)}
+    </group>)}
   </group>;
 }
 
@@ -237,37 +262,55 @@ export function GalleryArchitecture() {
   useEffect(()=>()=>{ Object.values(kit).forEach(row=>Object.values(row).forEach(m=>m.dispose())); },[kit]);
   useEffect(()=>()=>{ mat.contact.alphaMap?.dispose(); Object.values(mat).forEach(m=>m.dispose()); },[mat]);
   return (
-    <group name="石序 · Photography Pavilion">
+    <group name="光的去向 · Where Light Falls">
       <hemisphereLight args={["#fff4e8","#776356",1.45]} />
-      <directionalLight position={[-5,10,4]} intensity={1.4} color="#fff0df" />
+      <directionalLight position={[-5,10,4]} intensity={1.96} color="#fff0df" />
       {galleryRooms.map(room => <group key={room.id} name={room.en}>
         {horizontal(room.x0,room.x1,room.z0,room.z1,0,kit[room.theme].floor,up)}
         <Roof room={room} kit={kit} finishes={mat} />
       </group>)}
-      {galleryWalls.map(({axis,at,from,to,height,theme},i) => {
-        const t=(from+to)/2, w=to-from;
-        return <group key={i}>
-          <Box p={along(axis,at,height/2,t)} size={span(axis,wallThickness,height,w)} material={wallFaces(kit,axis,at,t,theme)} />
-          <Box p={along(axis,at,.064,t)} size={span(axis,wallThickness+.043,.124,w-.002)} material={mat.dark} />
-        </group>;
-      })}
-      {galleryPortals.map(({axis,at,from,to,height,a,b},i) => {
-        const one=galleryRooms.find(s=>s.id===a), two=galleryRooms.find(s=>s.id===b);
-        const roof=Math.max(one?.height??height,two?.height??height);
-        const w=to-from,t=(from+to)/2;
-        return <group key={i} name={`Threshold: ${a} → ${b}`}>
-          {roof>height && <Box p={along(axis,at,(height+roof)/2,t)} size={span(axis,wallThickness,roof-height,w)}
-            material={wallFaces(kit,axis,at,t,one?.theme??"link")} />}
-          <Box p={along(axis,at,height+.022,t)} size={span(axis,wallThickness+.078,.05,w+.085)} material={mat.rail} />
-          {[from-.020,to+.020].map(edge => <Box key={edge} p={along(axis,at,(height+.001)/2,edge)}
-            size={span(axis,wallThickness+.077,height-.001,.042)} material={mat.rail} />)}
-          <Box p={along(axis,at,-.002,t)} size={span(axis,wallThickness+.1,.012,w)} material={mat.rail} />
-        </group>;
-      })}
+      {/* A solid wall must intercept rays before they reach a print in the next room. */}
+      <group onClick={event=>event.stopPropagation()} onPointerMove={event=>event.stopPropagation()}>
+        {galleryWalls.map(({axis,at,from,to,height,theme},i) => {
+          const t=(from+to)/2, w=to-from;
+          return <group key={i}>
+            <Box p={along(axis,at,height/2,t)} size={span(axis,wallThickness,height,w)} material={wallFaces(kit,axis,at,t,theme)} />
+            <Box p={along(axis,at,.04,t)} size={span(axis,wallThickness+.025,.078,w-.002)} material={mat.trim} />
+          </group>;
+        })}
+        {galleryPortals.map(({axis,at,from,to,height,a,b},i) => {
+          const one=galleryRooms.find(s=>s.id===a), two=galleryRooms.find(s=>s.id===b);
+          const roof=Math.max(one?.height??height,two?.height??height);
+          const w=to-from,t=(from+to)/2;
+          return <group key={i} name={`Threshold: ${a} → ${b}`}>
+            {roof>height && <Box p={along(axis,at,(height+roof)/2,t)} size={span(axis,wallThickness,roof-height,w)}
+              material={wallFaces(kit,axis,at,t,one?.theme??"link")} />}
+            <Box p={along(axis,at,height+.022,t)} size={span(axis,wallThickness+.078,.05,w+.085)} material={mat.rail} />
+            {[from-.020,to+.020].map(edge => <Box key={edge} p={along(axis,at,(height+.001)/2,edge)}
+              size={span(axis,wallThickness+.077,height-.001,.042)} material={mat.rail} />)}
+            <Box p={along(axis,at,-.002,t)} size={span(axis,wallThickness+.1,.012,w)} material={mat.rail} />
+          </group>;
+        })}
+      </group>
       {galleryObstacles.map((b,i)=><group key={i}>
         {horizontal(b.x0-.3,b.x1+.3,b.z0-.25,b.z1+.25,.004,mat.contact,up)}
         {b.kind==="garden"?<Garden b={b} mat={mat} />:<Bench b={b} mat={mat} />}
       </group>)}
+      {galleryWorks.map(work=>{
+        const room=galleryRooms.find(r=>r.id===work.room)!;
+        const [x,,z]=work.position;
+        const count=work.maxSize[0]>5.5?3:work.maxSize[0]>3.6?2:1;
+        const width=Math.min(work.maxSize[0],work.aspect*work.maxSize[1]);
+        return <group key={work.id} position={[x,room.height-.22,z]} rotation={[0,work.yaw,0]}>
+          <Box p={[0,0,1.96]} size={[width+.62,.045,.063]} material={mat.black}/>
+          {[-1,1].map(side=><Box key={side} p={[side*width*.43,.11,1.96]} size={[.018,.22,.018]} material={mat.black}/>)}
+          {Array.from({length:count},(_,i)=>
+            <group key={i} position={[width*((i+.5)/count-.5),-.1,1.96]} rotation={[.56,0,0]}>
+              <mesh material={mat.black}><cylinderGeometry args={[.084,.092,.29,16]}/></mesh>
+              <mesh position={[0,-.148,0]} rotation={[Math.PI/2,0,0]} material={mat.lamp}><circleGeometry args={[.076,16]}/></mesh>
+            </group>)}
+        </group>;
+      })}
     </group>
   );
 }

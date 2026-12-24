@@ -16,16 +16,18 @@ import {
 } from "@/components/galleryPlan";
 import "./gallery-experience.css";
 
-const eye = 1.62;
+const eye = 1.72;
 const featured = galleryWorks.find((work) => work.id === 13)!;
-const entry = { x: 0, z: 7.9, yaw: 0, pitch: .016 };
-const destinations:Partial<Record<AreaId,Pose>>={
-  entry,atrium:{x:0,z:1,yaw:0,pitch:.09},
-  west:{x:-7.35,z:2.65,yaw:1.47,pitch:.045},
-  east:{x:7.65,z:-.65,yaw:-1.35,pitch:.04},
-  north:{x:0,z:-13.32,yaw:0,pitch:.13},
+const entry = { x: 0, z: 16.8, yaw: 0, pitch: .075 };
+const destinations:Partial<Record<AreaId,Pose & {workId:number}>>={
+  entry:{...entry,workId:featured.id},
+  atrium:{x:0,z:2.1,yaw:.39,pitch:.085,workId:5},
+  west:{x:-9.45,z:-1.7,yaw:1.62,pitch:.07,workId:3},
+  east:{x:9.45,z:-1.7,yaw:-Math.PI/2,pitch:.065,workId:8},
+  north:{x:1.75,z:-12.6,yaw:-.21,pitch:.09,workId:12},
 };
-const viewportCamera = { position: [entry.x, eye, entry.z] as [number, number, number], fov: 49, near: 0.075, far: 65 };
+const fieldOfView = (aspect:number) => Math.max(51, Math.min(76, THREE.MathUtils.radToDeg(2*Math.atan(.30/aspect))));
+const viewportCamera = { position: [entry.x, eye, entry.z] as [number, number, number], fov: 51, near: 0.075, far: 65 };
 const rendererConfig = { alpha: false, antialias: true, powerPreference: "default" as const, stencil: false };
 const dprRange: [number, number] = [1, 2];
 const keysByCode: Record<string, string> = {
@@ -48,12 +50,12 @@ function dimensions(work: GalleryWork) {
 function workPose(work:GalleryWork, aspect:number):Pose {
   const [w,h]=dimensions(work);
   const n=orientation(work.yaw);
-  const halfFov=THREE.MathUtils.degToRad(24.5);
-  const ideal=clamp(Math.max(h/(2*Math.tan(halfFov)),w/(2*Math.tan(halfFov)*Math.max(aspect,.39)))*1.49,2.8,7.75);
+  const halfFov=THREE.MathUtils.degToRad(fieldOfView(aspect)/2);
+  const ideal=clamp(Math.max(h/(2*Math.tan(halfFov)),w/(2*Math.tan(halfFov)*Math.max(aspect,.39)))*1.34,3.6,12.4);
   const [artX,artY,artZ]=work.position;
   let best:Pose|null=null,cost=Infinity;
   for(const shift of [0,.45,-.45,.85,-.85,1.2,-1.2]){
-    for(let dist=2.25;dist<=8.3;dist+=.22){
+    for(let dist=2.25;dist<=13.5;dist+=.22){
       const x=artX+n.x*dist+n.z*shift,z=artZ+n.z*dist-n.x*shift;
       if(!walkable(x,z)||findGalleryRoom(x,z)?.id!==work.room)continue;
       const score=Math.abs(dist-ideal)+Math.abs(shift)*1.4;
@@ -75,6 +77,13 @@ function CameraRig({input,command,drawPlan}:{input:SharedInput;command:Command;d
   const destination=useRef<Pose|null>(null);
   const lastReport=useRef(-1);
   const motion=useRef(false);
+  useLayoutEffect(()=>{
+    if(camera instanceof THREE.PerspectiveCamera){
+      camera.fov=fieldOfView(size.width/Math.max(1,size.height));
+      camera.updateProjectionMatrix();
+      invalidate();
+    }
+  },[camera,invalidate,size.width,size.height]);
 
   useEffect(() => {
     const observe=window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -139,8 +148,8 @@ function CameraRig({input,command,drawPlan}:{input:SharedInput;command:Command;d
       const right=Number(held.has("e"))-Number(held.has("w"));
       const forward=Number(held.has("n"))-Number(held.has("s"));
       const mag=Math.max(1,Math.hypot(right,forward));
-      moveX=(Math.cos(p.yaw)*right-Math.sin(p.yaw)*forward)*dt*3.9/mag;
-      moveZ=(-Math.sin(p.yaw)*right-Math.cos(p.yaw)*forward)*dt*3.9/mag;
+      moveX=(Math.cos(p.yaw)*right-Math.sin(p.yaw)*forward)*dt*4.95/mag;
+      moveZ=(-Math.sin(p.yaw)*right-Math.cos(p.yaw)*forward)*dt*4.95/mag;
       if(walkable(p.x+moveX,p.z))p.x+=moveX;
       if(walkable(p.x,p.z+moveZ))p.z+=moveZ;
     } else if(destination.current&&input.current.enabled) {
@@ -156,7 +165,7 @@ function CameraRig({input,command,drawPlan}:{input:SharedInput;command:Command;d
           aim=target.yaw+turn(target.yaw,heading)*blend;
           pitch=target.pitch*(1-blend)+.014*blend;
         }
-        const step=Math.min(d,dt*(last?Math.max(1.05,Math.min(8.1,d*2.75)):8.1));
+        const step=Math.min(d,dt*(last?Math.max(1.05,Math.min(11.5,d*2.75)):11.5));
         if(d<.034){p.x=next.x;p.z=next.z;waypoints.current.shift()}
         else {p.x+=dx*step/d;p.z+=dz*step/d}
       }
@@ -196,11 +205,23 @@ const shadowVert=`
 varying vec2 vUv;
 void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
 `;
+const washFragment=`
+varying vec2 vUv;
+uniform float lights;
+void main(){
+  float x=(vUv.x-.5)*lights*.94;
+  float y=vUv.y;
+  float beam=(fract(x+.5*lights)-.5)/(.72-.38*y);
+  float spill=exp(-beam*beam*1.65-6.2*(y-.7)*(y-.7));
+  float edge=smoothstep(0.,.25,min(vUv.x,1.-vUv.x))*smoothstep(.0,.15,min(y,1.-y));
+  gl_FragColor=vec4(1.,.87,.67,edge*(.06+spill*.20));
+}
+`;
 const shadowFrag=`
 varying vec2 vUv;
 void main(){
   vec2 edge=max(abs(vUv-.5)-vec2(.37,.36),vec2(0.));
-  float a=(1.-smoothstep(.005,.14,length(edge)))*.26;
+  float a=(1.-smoothstep(.005,.13,length(edge)))*.48;
   gl_FragColor=vec4(.19,.15,.11,a);
   #include <colorspace_fragment>
 }
@@ -208,17 +229,22 @@ void main(){
 function Artwork({work,order,input,onOpen}:{work:GalleryWork;order:number;input:SharedInput;onOpen:(work:GalleryWork)=>void}){
   const {gl}=useThree();
   const [w,h]=dimensions(work);
-  const margin=.103;
+  const margin=work.id===13?.055:.135;
   const width=w+margin*2, height=h+margin*2.22;
-  const rail=.041;
+  const rail=.035;
   const click=(e:ThreeEvent<MouseEvent>)=>{
     if(input.current.dragged||!input.current.enabled)return;
     e.stopPropagation();gl.domElement.style.cursor="";onOpen(work);
   };
   const num = String(order+1).padStart(2,"0");
   return <group position={work.position} rotation={[0,work.yaw,0]}>
-    <mesh position={[.025,-.055,-.105]} renderOrder={1}>
-      <planeGeometry args={[width+.48,height+.48]} />
+    <mesh position={[0,.18,-.052]} renderOrder={-1}>
+      <planeGeometry args={[width+2.45,height+2.7]}/>
+      <shaderMaterial vertexShader={shadowVert} fragmentShader={washFragment} transparent depthWrite={false}
+        uniforms={{lights:{value:w>5.5?3:w>3.6?2:1}}} blending={THREE.AdditiveBlending}/>
+    </mesh>
+    <mesh position={[.034,-.07,-.042]} renderOrder={1}>
+      <planeGeometry args={[width+.48,height+.58]} />
       <shaderMaterial vertexShader={shadowVert} fragmentShader={shadowFrag} depthWrite={false} transparent />
     </mesh>
     <group onClick={click} onPointerOver={(e)=>{
@@ -238,52 +264,57 @@ function Artwork({work,order,input,onOpen}:{work:GalleryWork;order:number;input:
       </mesh>
       <Suspense fallback={null}><ArtImage id={work.id} width={w} height={h} y={.01} /></Suspense>
     </group>
-    <Placard position={[width*.5-.15,-height*.5-.22,-.102]} label={num} />
+    <Placard position={[width*.5-.29,-height*.5-.21,-.038]} label={num} title={work.title} />
   </group>;
 }
 
-function Placard({position,label}:{position:[number,number,number];label:string}) {
+function Placard({position,label,title}:{position:[number,number,number];label:string;title:string}) {
   const texture=useMemo(()=>{
     const canvas=document.createElement("canvas");
-    canvas.width=192;canvas.height=88;
+    canvas.width=480;canvas.height=164;
     const ctx=canvas.getContext("2d")!;
-    ctx.fillStyle="#e9e2d5";ctx.fillRect(0,0,192,88);
-    ctx.fillStyle="#3a342d";ctx.font="35px Georgia";ctx.fillText(label,18,51);
-    ctx.fillStyle="#736151";ctx.fillRect(72,24,98,3);ctx.fillRect(72,39,83,2);ctx.fillRect(72,54,93,2);
+    ctx.fillStyle="#f6f0e6";ctx.fillRect(0,0,480,164);
+    ctx.fillStyle="#292722";ctx.font="70px Georgia";ctx.fillText(label,23,99);
+    ctx.font='500 42px "PingFang SC",sans-serif';ctx.fillText(title,146,74);
+    ctx.fillStyle="#776f62";ctx.font="22px Georgia";ctx.fillText("ROVER    /    PHOTOGRAPHY",148,119);
     const texture=new THREE.CanvasTexture(canvas);
     texture.colorSpace=THREE.SRGBColorSpace;
+    texture.anisotropy=4;
     return texture;
-  },[label]);
+  },[label,title]);
   useEffect(()=>()=>texture.dispose(),[texture]);
   return <mesh position={position}>
-    <planeGeometry args={[.31,.142]} />
+    <planeGeometry args={[.58,.198]} />
     <meshBasicMaterial map={texture} toneMapped={false} />
   </mesh>;
 }
 
 const wallSigns = [
-  {room:"west" as const, at:[-4.492,3.63,-.35] as const, yaw:Math.PI/2},
-  {room:"east" as const, at:[4.492,3.91,-1.275] as const, yaw:-Math.PI/2},
-  {room:"north" as const, at:[0,3.48,-5.892] as const, yaw:0},
-];
-function WayfindingMark({room,at,yaw}: (typeof wallSigns)[number]) {
+  {at:[0,5.78,4.11],yaw:0,label:"光   的   去   向",caption:"W H E R E    L I G H T    F A L L S",width:3.6},
+  {at:[-5.27,4.52,4.11],yaw:0,label:"01   林间",caption:"AMONG TREES",width:1.48},
+  {at:[5.27,4.52,4.11],yaw:0,label:"02   行旅",caption:"WANDERINGS",width:1.48},
+  {at:[-6.89,4.88,-1.7],yaw:Math.PI/2,label:"01   林间",caption:"AMONG TREES",width:2.5},
+  {at:[6.89,4.88,-1.7],yaw:-Math.PI/2,label:"02   行旅",caption:"WANDERINGS",width:2.5},
+  {at:[0,5.04,-7.89],yaw:0,label:"03   暮色",caption:"AFTERLIGHT",width:2.7},
+  {at:[0,2.86,-22.89],yaw:0,label:"03   暮色",caption:"AFTERLIGHT",width:2.4,light:true},
+] satisfies {at:[number,number,number];yaw:number;label:string;caption:string;width:number;light?:boolean}[];
+
+function WayfindingMark({at,yaw,label,caption,width,light}: (typeof wallSigns)[number]) {
   const print=useMemo(()=>{
-    const roomData=galleryRooms.find(r=>r.id===room)!;
-    const board=document.createElement("canvas");board.width=640;board.height=138;
+    const board=document.createElement("canvas");board.width=1024;board.height=256;
     const ctx=board.getContext("2d")!;
-    ctx.fillStyle="#89725a";ctx.fillRect(7,27,110,2);
-    ctx.fillStyle="#514338";ctx.font="48px Georgia";ctx.fillText(roomData.code,12,94);
-    ctx.font='500 44px "Noto Sans CJK SC","PingFang SC",sans-serif';
-    ctx.fillText(roomData.label,146,57);
-    ctx.fillStyle="#73604d";ctx.font="24px Georgia";ctx.fillText(roomData.en.toUpperCase(),148,102);
+    ctx.fillStyle=light?"#ffecd7":"#362e25";ctx.textAlign="center";
+    ctx.font='500 114px Georgia, "Songti SC", serif';
+    ctx.fillText(label,512,135);
+    ctx.font="43px Georgia";ctx.fillText(caption,512,220);
     const t=new THREE.CanvasTexture(board);
-    t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;
+    t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
     return t;
-  },[room]);
+  },[label,caption,light]);
   useEffect(()=>()=>print.dispose(),[print]);
-  return <mesh position={[...at]} rotation={[0,yaw,0]}>
-    <planeGeometry args={[1.64,.35]}/>
-    <meshBasicMaterial map={print} toneMapped={false} alphaTest={.3}/>
+  return <mesh position={at} rotation={[0,yaw,0]}>
+    <planeGeometry args={[width,width/4]}/>
+    <meshBasicMaterial map={print} toneMapped={false} transparent depthWrite={false}/>
   </mesh>;
 }
 
@@ -323,6 +354,20 @@ class CanvasBoundary extends Component<{children:ReactNode;fallback:ReactNode;on
   render(){return this.state.failed?this.props.fallback:this.props.children}
 }
 
+const paths = {
+  map: "M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z M9 3v16m6-14v16",
+  list: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+  prev: "M15 5l-7 7 7 7",
+  next: "M9 5l7 7-7 7",
+  reset: "M3 10a9 9 0 1 1 2 8 M3 4v6h6",
+  walk: "M3 12h17m-6-6 6 6-6 6",
+  close: "M5 5l14 14M5 19 19 5",
+};
+function Icon({name}:{name:keyof typeof paths}) {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]}/></svg>;
+}
+
 const entries=[["n","↑","向前"],["w","←","向左"],["s","↓","向后"],["e","→","向右"]] as const;
 
 function Viewer({work,onClose,onNavigate}:{work:GalleryWork;onClose:()=>void;onNavigate:(delta:number)=>void}) {
@@ -340,7 +385,7 @@ function Viewer({work,onClose,onNavigate}:{work:GalleryWork;onClose:()=>void;onN
       if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();onNavigate(e.key==="ArrowLeft"?-1:1)}
     }}>
     <div className="gallery-viewer-inner">
-      <header><span>{work.section} / {String(index+1).padStart(2,"0")}</span>
+      <header><span>{work.section}　/　{work.title}</span>
         <button type="button" onClick={onClose} aria-label="关闭作品预览" autoFocus>关闭 <span aria-hidden="true">×</span></button>
       </header>
       <figure>
@@ -370,6 +415,9 @@ function PlanDiagram({dot,active}:{dot:RefObject<SVGGElement|null>;active:AreaId
     {galleryPortals.map((w,i)=><line key={i} x1={w.axis==="x"?w.at:w.from} y1={w.axis==="x"?w.from:w.at}
       x2={w.axis==="x"?w.at:w.to} y2={w.axis==="x"?w.to:w.at} stroke="#c1aa81" strokeOpacity=".85" strokeWidth=".11" strokeDasharray=".22 .21"/>)}
     {galleryObstacles.map((b,i)=><rect key={i} x={b.x0} y={b.z0} width={b.x1-b.x0} height={b.z1-b.z0} fill={b.kind==="garden"?"#89927b":"#a18c76"} opacity=".7"/>)}
+    {galleryWorks.map(work=><rect key={work.id} width="2.35" height=".46" x="-1.175" y="-.23"
+      transform={`translate(${work.position[0]} ${work.position[2]}) rotate(${-work.yaw*180/Math.PI}) translate(0 .35)`}
+      fill="#dfb674" rx=".14" />)}
     <g ref={dot} transform={`translate(${entry.x} ${entry.z})`}><path d="M0-.82 .55 .65 0 .38-.55 .65Z" fill="#ffbf91" stroke="#32251b" strokeWidth=".10"/></g>
   </svg>;
 }
@@ -380,7 +428,7 @@ export default function GalleryExperience() {
   const input=useRef<Inputs>({dirs:new Set(),enabled:true,dragged:false});
   const opener=useRef<HTMLElement|null>(null);
   const [command,setCommand]=useState<Command>({token:0,work:null});
-  const [active,setActive]=useState<number|null>(null);
+  const [active,setActive]=useState(featured.id);
   const [selected,setSelected]=useState<GalleryWork|null>(null);
   const [indexOpen,setIndexOpen]=useState(false);
   const [planOpen,setPlanOpen]=useState(false);
@@ -415,26 +463,38 @@ export default function GalleryExperience() {
     });
   },[]);
   const direct=useCallback((work:GalleryWork|null)=>{
-    input.current.dirs.clear();setCommand(c=>({token:c.token+1,work}));setActive(work?.id??null);
+    setPlanOpen(false);setIndexOpen(false);
+    input.current.dirs.clear();setCommand(c=>({token:c.token+1,work}));setActive(work?.id??featured.id);
   },[]);
   const visit=(area:AreaId)=>{
     input.current.dirs.clear();setCommand(c=>({token:c.token+1,work:null,area}));
-    setActive(null);setPlanOpen(false);stage.current?.focus({preventScroll:true});
+    setActive(destinations[area]?.workId??featured.id);setPlanOpen(false);stage.current?.focus({preventScroll:true});
   };
+  const current=galleryWorks.findIndex(w=>w.id===active);
   const walk=(delta:number)=>{
-    const i=galleryWorks.findIndex(x=>x.id===active);
-    direct(galleryWorks[i<0?(delta>0?0:galleryWorks.length-1):(i+delta+galleryWorks.length)%galleryWorks.length]);
+    const next=galleryWorks[(current+delta+galleryWorks.length)%galleryWorks.length];
+    if(lost){setIndexOpen(false);setActive(next.id);return}
+    direct(next);
   };
   const markLoss=useCallback(()=>{input.current.dirs.clear();setLost(true)},[]);
   const retry=()=>{
     if(!supportsWebGL()){setRetryFailed(true);return}
-    setRetryFailed(false);setLost(false);setAttempt(n=>n+1);setActive(null);setCommand(c=>({token:c.token+1,work:null}));
+    setRetryFailed(false);setLost(false);setAttempt(n=>n+1);direct(null);
   };
   const toggleDir=(key:string,on:boolean)=>{
     if(on&&input.current.enabled)input.current.dirs.add(key);
     else input.current.dirs.delete(key);
     invalidateRef.current?.();
   };
+
+  const print=galleryWorks[current];
+  useEffect(()=>{
+    const dismiss=(event:KeyboardEvent)=>{
+      if(event.key==="Escape"&&!selected){setPlanOpen(false);setIndexOpen(false)}
+    };
+    window.addEventListener("keydown",dismiss);
+    return ()=>window.removeEventListener("keydown",dismiss);
+  },[selected]);
 
   return <div className="gallery-experience" ref={stage} tabIndex={-1}>
     {!lost?<CanvasBoundary key={attempt} onError={markLoss} fallback={null}>
@@ -445,25 +505,26 @@ export default function GalleryExperience() {
         }} fallback={<div className="gallery-no-gl"><p>当前浏览器无法开启 3D。</p><button onClick={markLoss}>改为浏览作品</button></div>}>
         <color attach="background" args={["#777166"]} />
         <GalleryArchitecture />
-        {wallSigns.map(sign=><WayfindingMark key={sign.room} {...sign} />)}
+        {wallSigns.map(sign=><WayfindingMark key={sign.at.join(",")} {...sign} />)}
         <QualityBudget />
         <ContextMonitor onLoss={markLoss} />
         <CameraRig input={input} command={command} drawPlan={drawPlan} />
         {galleryWorks.map((work,i)=><Artwork key={work.id} work={work} order={i} onOpen={openWork} input={input}/>)}
       </Canvas>
     </CanvasBoundary>:<div className="gallery-no-gl gallery-print-mode">
-      <button className="gallery-featured-print" onClick={()=>openWork(featured)} type="button" aria-label="放大暮光下的山峰">
+      <button className="gallery-featured-print" onClick={()=>openWork(print)} type="button" aria-label={`放大${print.title}`}>
         {/* eslint-disable-next-line @next/next/no-img-element -- Local pre-optimized high-resolution image. */}
-        <img src={photoSrc(featured.id,"modal")} alt={featured.alt} />
+        <img src={photoSrc(print.id,"modal")} alt={print.alt} />
       </button>
       <div className="gallery-print-caption"><span aria-live="polite">{retryFailed?"此浏览器无法开启 3D":`静态观展 · ${galleryWorks.length} 件作品`}</span><button type="button" onClick={retry}>重试 3D</button></div>
     </div>}
     {!lost&&<div className="gallery-wayfinding">
       <button type="button" className="gallery-map-trigger" aria-expanded={planOpen} aria-controls="gallery-plan-panel"
         onClick={()=>{setPlanOpen(x=>!x);setIndexOpen(false)}}>
-        <span className="gallery-map-room-name" aria-live="polite">{galleryRooms.find(r=>r.id===roomId)?.label}</span><span>平面图</span>
+        <Icon name="map"/><span className="gallery-map-room-name" aria-live="polite">{galleryRooms.find(r=>r.id===roomId)?.label}</span><span>展厅地图</span>
       </button>
       {planOpen&&<section id="gallery-plan-panel" className="gallery-plan" aria-label="平面导览">
+        <header><span>展厅地图</span><small>FLOOR PLAN</small></header>
         <PlanDiagram dot={mapDot} active={roomId} />
         <div className="gallery-plan-stops">{galleryRooms.filter(r=>r.id in destinations).map(r=>
           <button key={r.id} type="button" aria-current={r.id===roomId?"location":undefined}
@@ -471,28 +532,36 @@ export default function GalleryExperience() {
       </section>}
     </div>}
     {indexOpen&&<section className="gallery-index" aria-label="作品目录">
-      <header><span>作品目录 / {galleryWorks.length}</span><button onClick={()=>setIndexOpen(false)} aria-label="关闭作品目录">×</button></header>
+      <header><span>光的去向 <small>作品目录　/　{galleryWorks.length}</small></span>
+        <button onClick={()=>setIndexOpen(false)} aria-label="关闭作品目录"><Icon name="close"/></button></header>
       <div className="gallery-index-list">
         {galleryWorks.map((work,i)=><div className="gallery-index-row" key={work.id}>
           <button type="button" className="gallery-index-work" onClick={()=>openWork(work)}>
             {/* eslint-disable-next-line @next/next/no-img-element -- Local static WEBP assets, loaded only when the index is opened. */}
-            <img src={photoSrc(work.id)} width="45" height="38" loading="lazy" alt="" />
-            <span><strong>{work.alt}</strong><small>{String(i+1).padStart(2,"0")} / {work.section}</small></span>
+            <img src={photoSrc(work.id)} width="180" height="126" loading="lazy" alt="" />
+            <span><strong>{work.title}</strong><small>{String(i+1).padStart(2,"0")} / {work.section}</small></span>
           </button>
-          {!lost&&<button type="button" className="gallery-go" onClick={()=>{direct(work);setIndexOpen(false);stage.current?.focus({preventScroll:true})}} aria-label={`前往第 ${i+1} 件作品`}>前往</button>}
+          {!lost&&<button type="button" className="gallery-go" onClick={()=>{direct(work);stage.current?.focus({preventScroll:true})}} aria-label={`前往第 ${i+1} 件作品`} title="前往作品所在展墙"><Icon name="walk"/></button>}
         </div>)}
       </div>
     </section>}
     <div className="gallery-controls" role="group" aria-label="展览导览">
-      <button type="button" aria-pressed={indexOpen} onClick={()=>{setIndexOpen(x=>!x);setPlanOpen(false)}}>作品目录</button>
-      {!lost&&<>
-        <button type="button" aria-label="前往上一件作品" onClick={()=>walk(-1)}>〈</button>
-        <button type="button" aria-label="前往下一件作品" onClick={()=>walk(1)}>〉</button>
-        <button type="button" onClick={()=>direct(null)}>回入口</button>
-      </>}
+      <button type="button" aria-label="作品目录" aria-expanded={indexOpen} onClick={()=>{setIndexOpen(x=>!x);setPlanOpen(false)}}>
+        <Icon name="list"/><span>作品目录</span>
+      </button>
+      <div className="gallery-step">
+        <button type="button" aria-label="前往上一件作品" onClick={()=>walk(-1)}><Icon name="prev"/></button>
+        <button className="gallery-count" aria-label={`放大作品 ${print.title}`} onClick={()=>openWork(print)}>
+          <strong>{String(current+1).padStart(2,"0")}</strong><i/> {galleryWorks.length}
+        </button>
+        <button type="button" aria-label="前往下一件作品" onClick={()=>walk(1)}><Icon name="next"/></button>
+      </div>
+      {!lost&&<button type="button" aria-label="回到序厅" title="回到序厅" onClick={()=>direct(null)}>
+        <Icon name="reset"/><span>序厅</span>
+      </button>}
     </div>
     {!lost&&<>
-      <p className="gallery-hint"><span>WASD 移动 · 拖动环顾 · 点照片看大图</span><span>拖动环顾 · 点照片放大</span></p>
+      <p className="gallery-hint">WASD 移动　·　拖动环顾　·　点击作品放大</p>
       <div className="gallery-touch" role="group" aria-label="触屏移动">
         {entries.map(([key,icon,label])=><button key={key} type="button" aria-label={label} data-direction={key}
           onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);toggleDir(key,true)}}
