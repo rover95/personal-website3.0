@@ -1,9 +1,10 @@
-import { advance, contact, duration, keepInView, launch, shapes, type Pair } from "./bubbles";
+import { advance, contact, dragTo, duration, keepInView, launch, shapes, touching, type Pair } from "./bubbles";
 import { createCanvasGlass } from "./canvas";
 import type { GlassRenderer, Lens } from "./optics";
 import { createWebGPU } from "./webgpu";
 
 type Phase = "drifting" | "merging" | "open" | "splitting";
+type Grab = { pointerId: number; startX: number; startY: number; x: number; y: number };
 
 export function mountGlass(stage: HTMLDivElement, dialog: HTMLDialogElement) {
   const source = stage.closest("main")?.querySelector<HTMLCanvasElement>(".liquid-flow-canvas");
@@ -22,6 +23,7 @@ export function mountGlass(stage: HTMLDivElement, dialog: HTMLDialogElement) {
   let anchor = { x: 0, y: 0 };
   let phase: Phase = "drifting";
   let progress = 0;
+  const grabs = new Map<number, Grab>();
 
   function setPhase(next: Phase) {
     phase = next;
@@ -42,6 +44,7 @@ export function mountGlass(stage: HTMLDivElement, dialog: HTMLDialogElement) {
 
   function merge(index?: number) {
     if (phase !== "drifting" || !pair) return;
+    grabs.clear();
     const [a, b] = pair;
     anchor = index === undefined
       ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
@@ -60,10 +63,14 @@ export function mountGlass(stage: HTMLDivElement, dialog: HTMLDialogElement) {
       pair = launch(width, height, true);
       anchor = { x: width / 2, y: height / 2 };
     } else {
-      // If dismissed mid-merge, retrace the current path and coast apart.
-      pair.forEach(bubble => {
-        bubble.vx = -bubble.vx;
-        bubble.vy = -bubble.vy;
+      // A drag can end with the old drift velocities pointing in either direction.
+      // Coast away from the contact point when the animation reverses.
+      const [a, b] = pair;
+      const angle = Math.atan2(a.y - b.y, a.x - b.x);
+      pair.forEach((bubble, index) => {
+        const speed = Math.hypot(bubble.vx, bubble.vy) * (index === 0 ? 1 : -1);
+        bubble.vx = Math.cos(angle) * speed;
+        bubble.vy = Math.sin(angle) * speed;
       });
     }
     setPhase("splitting");
@@ -77,8 +84,11 @@ export function mountGlass(stage: HTMLDivElement, dialog: HTMLDialogElement) {
     // Limit readback work on browsers using the Canvas compatibility path.
     if (renderer.hardware || !lastDraw || elapsed >= 1000 / 32 || motion.matches) {
       lastDraw = time;
-      if (phase === "drifting" && !motion.matches && advance(pair, width, height, elapsed / 1000)) {
-        merge();
+      if (phase === "drifting" && !motion.matches) {
+        pair.forEach((bubble, index) => {
+          if (!grabs.has(index)) advance(bubble, width, height, elapsed / 1000);
+        });
+        if (touching(pair)) merge();
       } else if (phase === "merging") {
         progress = motion.matches ? 1 : Math.min(1, progress + elapsed / duration);
         if (progress === 1) setPhase("open");
@@ -120,6 +130,7 @@ export function mountGlass(stage: HTMLDivElement, dialog: HTMLDialogElement) {
       lastDraw = 0;
     }
     if (resized) {
+      grabs.clear();
       pair = launch(width, height, phase === "splitting");
       anchor = { x: width / 2, y: height / 2 };
       scale = Math.max(0.32, pair[0].radius / 135);
@@ -151,7 +162,44 @@ export function mountGlass(stage: HTMLDivElement, dialog: HTMLDialogElement) {
 
   const events = new AbortController();
   const options = { signal: events.signal };
-  buttons.forEach((button, index) => button.addEventListener("click", () => merge(index), options));
+  buttons.forEach((button, index) => {
+    let dragged = false;
+    button.addEventListener("pointerdown", event => {
+      if (event.button !== 0 || phase !== "drifting" || !pair || grabs.has(index)) return;
+      button.setPointerCapture(event.pointerId);
+      dragged = false;
+      grabs.set(index, {
+        pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
+        x: pair[index].x, y: pair[index].y,
+      });
+    }, options);
+
+    function move(event: PointerEvent) {
+      const grab = grabs.get(index);
+      if (grab?.pointerId !== event.pointerId) return;
+      const dx = event.clientX - grab.startX, dy = event.clientY - grab.startY;
+      if (!dragged && Math.hypot(dx, dy) < 5) return;
+      dragged = true;
+      if (dragTo(pair, index, grab.x + dx, grab.y + dy, width, height)) merge();
+      requestFrame();
+    }
+
+    function release(event: PointerEvent) {
+      if (grabs.get(index)?.pointerId !== event.pointerId) return;
+      if (event.type === "pointerup") move(event);
+      grabs.delete(index);
+    }
+
+    button.addEventListener("pointermove", move, options);
+    button.addEventListener("pointerup", release, options);
+    button.addEventListener("pointercancel", release, options);
+    button.addEventListener("lostpointercapture", release, options);
+    button.addEventListener("click", event => {
+      // Pointer capture can generate a click after a drag. Keep keyboard activation.
+      if (!dragged || event.detail === 0) merge(index);
+    }, options);
+  });
+  window.addEventListener("blur", () => grabs.clear(), options);
   dialog.addEventListener("close", split, options);
   motion.addEventListener("change", requestFrame, options);
   document.addEventListener("visibilitychange", requestFrame, options);

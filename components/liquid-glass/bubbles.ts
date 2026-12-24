@@ -48,24 +48,51 @@ export function launch(width: number, height: number, outward: boolean): Pair {
   return [bubble(-1, radius), bubble(1, radius * 0.79)];
 }
 
-export function advance(pair: Pair, width: number, height: number, seconds: number) {
-  for (const bubble of pair) {
-    const inset = bubble.radius + 3;
-    bubble.x += bubble.vx * seconds;
-    bubble.y += bubble.vy * seconds;
-    if (bubble.x < inset || bubble.x > width - inset) {
-      const wall = clamp(bubble.x, inset, width - inset);
-      bubble.x = 2 * wall - bubble.x;
-      bubble.vx *= -1;
-    }
-    if (bubble.y < inset || bubble.y > height - inset) {
-      const wall = clamp(bubble.y, inset, height - inset);
-      bubble.y = 2 * wall - bubble.y;
-      bubble.vy *= -1;
+export function advance(bubble: Bubble, width: number, height: number, seconds: number) {
+  const inset = bubble.radius + 3;
+  bubble.x += bubble.vx * seconds;
+  bubble.y += bubble.vy * seconds;
+  if (bubble.x < inset || bubble.x > width - inset) {
+    const wall = clamp(bubble.x, inset, width - inset);
+    bubble.x = 2 * wall - bubble.x;
+    bubble.vx *= -1;
+  }
+  if (bubble.y < inset || bubble.y > height - inset) {
+    const wall = clamp(bubble.y, inset, height - inset);
+    bubble.y = 2 * wall - bubble.y;
+    bubble.vy *= -1;
+  }
+}
+
+export function touching([a, b]: Pair) {
+  return Math.hypot(a.x - b.x, a.y - b.y) <= a.radius + b.radius;
+}
+
+// Stop at first contact even if a fast swipe crosses the other bubble in one event.
+export function dragTo(pair: Pair, index: number, x: number, y: number, width: number, height: number) {
+  const bubble = pair[index], other = pair[1 - index];
+  const inset = bubble.radius + 3;
+  const dx = clamp(x, inset, width - inset) - bubble.x;
+  const dy = clamp(y, inset, height - inset) - bubble.y;
+  const length = Math.hypot(dx, dy);
+  if (!length) return false;
+
+  const tx = other.x - bubble.x, ty = other.y - bubble.y;
+  const along = (tx * dx + ty * dy) / length;
+  const across = (tx * dy - ty * dx) / length;
+  const radius = bubble.radius + other.radius;
+  if (along > 0 && Math.abs(across) <= radius) {
+    const hit = along - Math.sqrt(radius ** 2 - across ** 2);
+    if (hit <= length) {
+      const fraction = Math.max(0, hit / length);
+      bubble.x += dx * fraction;
+      bubble.y += dy * fraction;
+      return true;
     }
   }
-  const [a, b] = pair;
-  return Math.hypot(a.x - b.x, a.y - b.y) <= a.radius + b.radius;
+  bubble.x += dx;
+  bubble.y += dy;
+  return false;
 }
 
 // The first part of the timeline covers the empty space between the two

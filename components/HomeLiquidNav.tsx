@@ -22,7 +22,7 @@ export function HomeLiquidNav() {
             key={size}
             className="liquid-index-trigger"
             type="button"
-            aria-label={`点击${size}气泡打开站点导航`}
+            aria-label={`点击${size}气泡或拖到另一个气泡上打开站点导航`}
             aria-haspopup="dialog"
             aria-controls="liquid-index"
           />
