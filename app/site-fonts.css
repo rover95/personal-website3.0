@@ -1,0 +1,6 @@
+/* Same typefaces as the original site; built from pinned OFL variable fonts. */
+.site-local-fonts {
+  --font-display: "Cormorant Garamond Variable", "Times New Roman", serif;
+  --font-sans: "Space Grotesk Variable", Arial, sans-serif;
+  --font-chinese: "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", sans-serif;
+}

@@ -1,58 +1,37 @@
-export type GalleryFrameKind = "photo" | "object";
+import type { AreaId } from "./galleryPlan";
 
-export type GalleryFrameConfig = {
+export type GallerySection = "林间" | "行旅" | "暮色";
+
+export type GalleryWork = {
   id: number;
-  imageId: number | null;
-  kind?: GalleryFrameKind;
+  room: AreaId;
+  section: GallerySection;
+  aspect: number;
+  alt: string;
   position: [number, number, number];
-  rotation: [number, number, number];
-  size?: [number, number];
+  yaw: number;
+  maxSize: [number, number];
 };
 
-export const galleryFrameConfig: GalleryFrameConfig[] = [
-  // 展区 A 北墙中部，正对入口方向。
-  { id: 1, imageId: 1, position: [-4.8, 2.15, -15.72], rotation: [0, 0, 0] },
-  { id: 2, imageId: 2, position: [0, 2.15, -15.72], rotation: [0, 0, 0] },
-  { id: 3, imageId: 3, position: [4.8, 2.15, -15.72], rotation: [0, 0, 0] },
+const west = Math.PI / 2;
+const east = -west;
 
-  // 展区 B / D 北墙补位：从大厅两侧展板移出的 4 张图。
-  { id: 4, imageId: 4, position: [-17.2, 2.0, -15.72], rotation: [0, 0, 0], size: [2.2, 1.75] },
-  { id: 5, imageId: 5, position: [-12.8, 2.0, -15.72], rotation: [0, 0, 0], size: [2.2, 1.75] },
-  { id: 6, imageId: 6, position: [12.8, 2.0, -15.72], rotation: [0, 0, 0], size: [2.2, 1.75] },
-  { id: 7, imageId: 7, position: [17.2, 2.0, -15.72], rotation: [0, 0, 0], size: [2.2, 1.75] },
-
-  // 展区 D 东墙，沿右侧外墙垂直布置。
-  { id: 8, imageId: 8, position: [21.72, 1.85, -10.2], rotation: [0, -Math.PI / 2, 0], size: [2, 1.9] },
-  { id: 9, imageId: 9, position: [21.72, 1.85, 4.4], rotation: [0, -Math.PI / 2, 0], size: [2, 1.9] },
-
-  // 展区 D 南墙下方。
-  { id: 10, imageId: 10, position: [14.8, 1.82, 15.05], rotation: [0, Math.PI, 0], size: [2.9, 1.55] },
-
-  // 展区 A 中央低展台，正对入口方向。
-  { id: 11, imageId: 11, position: [0, 1.78, -1.0], rotation: [0, 0, 0], size: [3, 1.45] },
-  { id: 12, imageId: 12, position: [0, 1.78, 7.0], rotation: [0, 0, 0], size: [3, 1.45] },
-
-  // 展区 B 西墙与南侧墙面。
-  { id: 13, imageId: 13, position: [-21.72, 1.8, -11.6], rotation: [0, Math.PI / 2, 0], size: [2, 1.8] },
-  { id: 14, imageId: 1, position: [-21.72, 1.8, -6.0], rotation: [0, Math.PI / 2, 0], size: [2, 1.8] },
-  { id: 15, imageId: 2, position: [-15.5, 1.82, -1.2], rotation: [0, 0, 0], size: [3.4, 1.5] },
-
-  // 展区 C 西墙与南侧墙面。
-  { id: 16, imageId: 3, position: [-21.72, 1.8, 6.0], rotation: [0, Math.PI / 2, 0], size: [2, 1.8] },
-  { id: 17, imageId: 4, position: [-21.72, 1.8, 11.4], rotation: [0, Math.PI / 2, 0], size: [2, 1.8] },
-  { id: 18, imageId: 5, position: [-15.5, 1.82, 15.05], rotation: [0, Math.PI, 0], size: [3.4, 1.5] },
-
-  // 展区 D 立体展品点位，不加载摄影图。
-  { id: 19, imageId: null, kind: "object", position: [12.6, 1.45, -11.0], rotation: [0, -0.25, 0], size: [1.65, 1.65] },
-  { id: 20, imageId: null, kind: "object", position: [15.6, 1.45, -2.2], rotation: [0, 0.2, 0], size: [1.65, 1.65] },
-  { id: 21, imageId: null, kind: "object", position: [12.2, 1.45, 10.3], rotation: [0, -0.1, 0], size: [1.65, 1.65] },
-
-  // 展区 A 左侧中央展板：正面空图框。
-  { id: 22, imageId: null, position: [-5.62, 1.85, -2.8], rotation: [0, -Math.PI / 2, 0], size: [2.1, 1.9] },
-  // 展区 A 左侧中央展板：背面空图框。
-  { id: 23, imageId: null, position: [-5.18, 1.85, 2.8], rotation: [0, Math.PI / 2, 0], size: [2.1, 1.9] },
-  // 展区 A 右侧中央展板：正面空图框。
-  { id: 24, imageId: null, position: [5.62, 1.85, -2.8], rotation: [0, Math.PI / 2, 0], size: [2.1, 1.9] },
-  // 展区 A 右侧中央展板：背面空图框。
-  { id: 25, imageId: null, position: [5.18, 1.85, 2.8], rotation: [0, -Math.PI / 2, 0], size: [2.1, 1.9] },
+// Chronological asset IDs are stable. This order is the exhibition's walking route.
+export const galleryWorks: GalleryWork[] = [
+  { id: 1, room: "west", section: "林间", aspect: 755 / 1024, alt: "林间小径上的人影", position: [-13.86, 1.93, 2.0], yaw: west, maxSize: [2.3, 2.3] },
+  { id: 2, room: "west", section: "林间", aspect: 1024 / 668, alt: "日光与花枝间的人像", position: [-10, 1.91, 5.86], yaw: Math.PI, maxSize: [3.35, 2.05] },
+  { id: 3, room: "west", section: "林间", aspect: 684 / 1024, alt: "深林里手提明灯的红衣人物", position: [-13.86, 1.95, -2.3], yaw: west, maxSize: [2.15, 2.4] },
+  { id: 4, room: "west", section: "林间", aspect: 684 / 1024, alt: "夜色里的树影与山谷灯光", position: [-10.91, 1.95, -4.86], yaw: 0, maxSize: [2.15, 2.35] },
+  { id: 5, room: "east", section: "行旅", aspect: 1024 / 588, alt: "云影下被照亮的绿色山坡", position: [14.86, 2.0, -2.7], yaw: east, maxSize: [3.35, 1.9] },
+  { id: 6, room: "east", section: "行旅", aspect: 1024 / 660, alt: "浓云下向远处延伸的山谷", position: [14.86, 2.0, 1.35], yaw: east, maxSize: [3.3, 1.95] },
+  { id: 7, room: "east", section: "行旅", aspect: 645 / 1024, alt: "街巷里的人群与着红袍的行人", position: [8.0, 1.95, 5.86], yaw: Math.PI, maxSize: [2.1, 2.35] },
+  { id: 8, room: "east", section: "行旅", aspect: 1024 / 684, alt: "岩壁旁的人影与摩托车", position: [11.75, 1.96, -4.86], yaw: 0, maxSize: [3.25, 1.9] },
+  { id: 9, room: "east", section: "行旅", aspect: 1024 / 643, alt: "高原景色前的两个人", position: [14.86, 1.95, 4.52], yaw: east, maxSize: [2.4, 1.67] },
+  { id: 11, room: "east", section: "行旅", aspect: 704 / 1024, alt: "伸向群山的公路与白云", position: [12.24, 1.95, 5.86], yaw: Math.PI, maxSize: [2.1, 2.34] },
+  { id: 10, room: "north", section: "暮色", aspect: 1, alt: "蓝灰色天空下的橙色沙丘", position: [-5.28, 1.98, -16.86], yaw: 0, maxSize: [2.4, 2.38] },
+  { id: 12, room: "north", section: "暮色", aspect: 1024 / 684, alt: "星河下的地平线与孤立人影", position: [5.33, 1.98, -16.86], yaw: 0, maxSize: [3.25, 2.15] },
+  { id: 13, room: "north", section: "暮色", aspect: 1024 / 684, alt: "暮光下层层叠叠的山峰", position: [0, 2.12, -16.86], yaw: 0, maxSize: [4.78, 2.92] },
 ];
+
+export const photoSrc = (id: number, variant: "hq" | "modal" = "hq") =>
+  `/photography/${variant}/photo-${String(id).padStart(2, "0")}.webp`;

@@ -1,0 +1,25 @@
+.liquid-home {
+  position: relative;
+  isolation: isolate;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  background: var(--home-canvas-bg, #11151a);
+  background-image: radial-gradient(ellipse at 50% 51%, #1c212a, transparent 64%);
+}
+.liquid-home .liquid-flow-canvas {
+  background: transparent;
+  filter: saturate(1.13) drop-shadow(0 0 13px #91aafd23);
+}
+.home-static-mark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font: italic 700 clamp(3rem, 20vw, 18rem)/1 var(--font-display), serif;
+  color: #8ddcff;
+  background: linear-gradient(110deg, #ff79be, #8c9cff 34%, #68eeb3 69%, #ffe783);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}

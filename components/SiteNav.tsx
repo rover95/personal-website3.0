@@ -3,67 +3,43 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import "./site-nav.css";
 
-const navItems = [
-  { href: "/", label: "首页" },
-  { href: "/about", label: "简介" },
-  { href: "/photography", label: "摄影" },
-  { href: "/projects", label: "项目" },
-  { href: "/windlands", label: "岛屿" },
-];
-
-const frostedStyle = {
-  WebkitBackdropFilter: "blur(30px) saturate(1.8) contrast(1.08)",
-  backdropFilter: "blur(30px) saturate(1.8) contrast(1.08)",
-} satisfies CSSProperties;
+import { navItems } from "./navItems";
 
 export function SiteNav() {
   const pathname = usePathname();
-
-  if (pathname === "/") {
-    return null;
-  }
+  if (pathname === "/" || pathname === "/photography" || pathname.startsWith("/photography/")) return null;
 
   return (
-    <header className="fixed left-0 right-0 top-0 z-50 flex justify-center px-4 pt-8 sm:px-8">
-      <nav className="site-nav-frosted relative flex items-center justify-between rounded-full px-4 py-3 text-black" style={frostedStyle}>
-        <svg className="nav-electric-svg" aria-hidden="true" focusable="false">
+    <header className="prism-header">
+      <nav className="prism-nav" aria-label="站点导航">
+        <svg className="prism-defs" width="0" height="0" aria-hidden="true" focusable="false">
           <defs>
-            <filter id="nav-electric-border" colorInterpolationFilters="sRGB" x="-20%" y="-80%" width="140%" height="260%">
-              <feTurbulence type="turbulence" baseFrequency="0.035" numOctaves="7" result="navNoiseA" seed="5" />
-              <feOffset in="navNoiseA" dx="0" dy="0" result="navOffsetA">
-                <animate attributeName="dx" values="420;0" dur="5s" repeatCount="indefinite" calcMode="linear" />
-              </feOffset>
-              <feTurbulence type="turbulence" baseFrequency="0.03" numOctaves="7" result="navNoiseB" seed="7" />
-              <feOffset in="navNoiseB" dx="0" dy="0" result="navOffsetB">
-                <animate attributeName="dx" values="0;-420" dur="5s" repeatCount="indefinite" calcMode="linear" />
-              </feOffset>
-              <feComposite in="navOffsetA" in2="navOffsetB" result="navCombinedNoise" />
-              <feDisplacementMap in="SourceGraphic" in2="navCombinedNoise" scale="10" xChannelSelector="R" yChannelSelector="B" />
+            <filter id="prism-ink" x="-25%" y="-60%" width="150%" height="220%">
+              <feTurbulence baseFrequency=".019 .081" numOctaves="2" seed="7" type="fractalNoise" result="refraction" />
+              <feDisplacementMap in="SourceGraphic" in2="refraction" scale="13" xChannelSelector="R" yChannelSelector="B" />
             </filter>
           </defs>
         </svg>
-        <span className="nav-electric-shadow" aria-hidden="true" />
-        <span className="nav-electric-soft" aria-hidden="true" />
-        <span className="nav-electric-stroke" aria-hidden="true" />
-        <div className="flex items-center gap-1 rounded-full bg-white/[0.12] p-1 shadow-inner shadow-white/15">
-          {navItems.map((item) => {
-            const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-
+        <span className="prism-shell-light" aria-hidden="true" />
+        <ul className="prism-rail">
+          {navItems.map(({ href, label, english, tone, edge, icon }) => {
+            const active = pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={`rounded-full px-3 py-2 text-sm font-medium transition sm:px-4 ${
-                  active ? "bg-white/80 text-[#071018] shadow-[0_8px_24px_rgba(255,255,255,0.22)]" : "text-white/78 hover:bg-white/22 hover:text-white"
-                }`}
-              >
-                {item.label}
-              </Link>
+              <li key={href} style={{ "--prism-tone": tone, "--prism-edge": edge } as CSSProperties}>
+                <Link href={href} aria-current={active ? "page" : undefined} className="prism-link">
+                  <span className="prism-link-ink" aria-hidden="true" />
+                  <svg className="prism-link-symbol" viewBox="0 0 16 15" width="16" height="15" fill="none" aria-hidden="true">
+                    <path d={icon} stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  <span className="prism-link-label">{label}</span>
+                  <span className="prism-link-english" lang="en" aria-hidden="true">{english}</span>
+                </Link>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </nav>
     </header>
   );

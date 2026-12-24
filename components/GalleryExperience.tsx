@@ -1,957 +1,507 @@
 "use client";
 
-/* eslint-disable react-hooks/immutability -- R3F camera controls intentionally mutate Three.js objects. */
+/* eslint-disable react-hooks/immutability -- The WebGL renderer owns mutable camera, mesh and texture instances. */
 
-import { Canvas, ThreeEvent, useFrame, useThree } from "@react-three/fiber";
-import { KeyboardControls, useKeyboardControls, useTexture } from "@react-three/drei";
-import { memo, MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Canvas, ThreeEvent, useFrame, useLoader, useThree } from "@react-three/fiber";
+import {
+  Component, ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
+  type RefObject,
+} from "react";
 import * as THREE from "three";
-import { galleryFrameConfig } from "@/components/galleryConfig";
+import { GalleryArchitecture } from "@/components/GalleryArchitecture";
+import { galleryWorks, photoSrc, type GalleryWork } from "@/components/galleryConfig";
+import {
+  findGalleryRoom, galleryObstacles, galleryPortals, galleryRooms, galleryWalls, museumRoute,
+  planBounds, walkable, type AreaId, type PlanPoint,
+} from "@/components/galleryPlan";
+import "./gallery-experience.css";
 
-const moveMap = [
-  { name: "forward", keys: ["KeyW", "ArrowUp"] },
-  { name: "backward", keys: ["KeyS", "ArrowDown"] },
-  { name: "left", keys: ["KeyA", "ArrowLeft"] },
-  { name: "right", keys: ["KeyD", "ArrowRight"] },
-];
-
-const palette = [
-  "#d8b98a",
-  "#d0d7d3",
-  "#b8c6d6",
-  "#d9a978",
-  "#c7b6a1",
-  "#b6c7a7",
-  "#d8cfc0",
-];
-
-const CAMERA_HEIGHT = 1.68;
-const PLAYER_RADIUS = 0.55;
-const MAP_BOUNDS = { minX: -22.3, maxX: 22.3, minZ: -16.4, maxZ: 18.9 };
-const canvasDprConfig = 1;
-const canvasGlConfig = {
-  alpha: false,
-  antialias: false,
-  powerPreference: "default" as const,
-  stencil: false,
+const eye = 1.62;
+const featured = galleryWorks.find((work) => work.id === 13)!;
+const entry = { x: 0, z: 7.9, yaw: 0, pitch: .016 };
+const destinations:Partial<Record<AreaId,Pose>>={
+  entry,atrium:{x:0,z:1,yaw:0,pitch:.09},
+  west:{x:-7.35,z:2.65,yaw:1.47,pitch:.045},
+  east:{x:7.65,z:-.65,yaw:-1.35,pitch:.04},
+  north:{x:0,z:-13.32,yaw:0,pitch:.13},
 };
-const canvasCameraConfig = { position: [0, CAMERA_HEIGHT, 12] as [number, number, number], fov: 72, near: 0.1, far: 90 };
-const ATLAS_URL = "/photography/atlas/gallery-atlas-lod-1024-v2.jpg";
-const PHOTO_RENDER_DOT = 0;
-const photoPreviews = [
-  "20230225-_DSC7339-编辑.webp",
-  "20230513-_DSC2435-编辑.webp",
-  "20230623-_DSC5450-编辑.webp",
-  "20230709-_DSC6531.webp",
-  "20230711-_DSC7213.webp",
-  "20230713-_DSC7541.webp",
-  "20230718-_DSC8385.webp",
-  "20230723-_DSC9675.webp",
-  "20230724-_DSC9815.webp",
-  "20230728-_DSC1070.webp",
-  "20230730-_DSC1504.webp",
-  "20230818-_DSC3796-编辑.webp",
-  "DSC_2667.webp",
-].map((fileName, index) => ({
-  id: index + 1,
-  modalSrc: `/photography/modal/photo-${String(index + 1).padStart(2, "0")}.webp`,
-  previewSrc: `/photography/previews/${encodeURIComponent(fileName)}`,
-  fullSrc: `/photography/thumbs/${encodeURIComponent(fileName)}`,
-  title: `作品${index + 1}`,
-}));
-const atlasItems = [
-  { id: 1, aspect: 0.737394, u0: 0.040039, u1: 0.209961, v0: 0.759766, v1: 0.990234 },
-  { id: 2, aspect: 1.531859, u0: 0.259766, u1: 0.490234, v0: 0.799805, v1: 0.950195 },
-  { id: 3, aspect: 0.667553, u0: 0.547852, u1: 0.702148, v0: 0.759766, v1: 0.990234 },
-  { id: 4, aspect: 0.667553, u0: 0.797852, u1: 0.952148, v0: 0.759766, v1: 0.990234 },
-  { id: 5, aspect: 1.741625, u0: 0.009766, u1: 0.240234, v0: 0.558594, v1: 0.691406 },
-  { id: 6, aspect: 1.551832, u0: 0.259766, u1: 0.490234, v0: 0.550781, v1: 0.699219 },
-  { id: 7, aspect: 0.629482, u0: 0.551758, u1: 0.697266, v0: 0.509766, v1: 0.740234 },
-  { id: 8, aspect: 1.498008, u0: 0.759766, u1: 0.990234, v0: 0.547852, v1: 0.702148 },
-  { id: 9, aspect: 1.591941, u0: 0.009766, u1: 0.240234, v0: 0.302734, v1: 0.447266 },
-  { id: 10, aspect: 1, u0: 0.259766, u1: 0.490234, v0: 0.259766, v1: 0.490234 },
-  { id: 11, aspect: 0.687554, u0: 0.545898, u1: 0.704102, v0: 0.259766, v1: 0.490234 },
-  { id: 12, aspect: 1.497961, u0: 0.759766, u1: 0.990234, v0: 0.297852, v1: 0.452148 },
-  { id: 13, aspect: 1.498008, u0: 0.009766, u1: 0.240234, v0: 0.047852, v1: 0.202148 },
-];
-
-type FrameData = {
-  id: number;
-  title: string;
-  color: string;
-  imageId?: number;
-  kind?: "photo" | "object";
-  position: [number, number, number];
-  rotation: [number, number, number];
-  size?: [number, number];
+const viewportCamera = { position: [entry.x, eye, entry.z] as [number, number, number], fov: 49, near: 0.075, far: 65 };
+const rendererConfig = { alpha: false, antialias: true, powerPreference: "default" as const, stencil: false };
+const dprRange: [number, number] = [1, 2];
+const keysByCode: Record<string, string> = {
+  KeyW:"n", ArrowUp:"n", KeyS:"s", ArrowDown:"s", KeyA:"w", ArrowLeft:"w", KeyD:"e", ArrowRight:"e",
 };
-type CameraPose = {
-  x: number;
-  z: number;
-  rotation: number;
-};
-type ClickOrigin = {
-  x: number;
-  y: number;
-};
-type SelectedFrameState = {
-  frame: FrameData;
-  origin: ClickOrigin;
-};
+const clamp = THREE.MathUtils.clamp;
+const tau = Math.PI * 2;
+type Pose = PlanPoint & {yaw:number;pitch:number};
+type Command = {token:number;work:GalleryWork|null;area?:AreaId};
+type Inputs = { dirs: Set<string>; enabled: boolean; dragged: boolean };
+type SharedInput = RefObject<Inputs>;
 
-type BoxSpec = {
-  id: string;
-  position: [number, number, number];
-  size: [number, number, number];
-  color?: string;
-};
-type ZoneLabel = {
-  label: string;
-  position: [number, number, number];
-};
-type FloorPatchSpec = {
-  id: string;
-  color: string;
-  opacity: number;
-  position: [number, number];
-  scale: [number, number];
-  rotation?: number;
-};
-type GalleryCanvasProps = {
-  dragMovedRef: MutableRefObject<boolean>;
-  selectedFrameId: number | null;
-  selectFrame: (frame: FrameData, origin: ClickOrigin) => void;
-  setWebglLost: (lost: boolean) => void;
-  reportPose: (pose: CameraPose) => void;
-};
-
-function ContextLossMonitor({ setWebglLost }: { setWebglLost: (lost: boolean) => void }) {
-  const { gl } = useThree();
-
-  useEffect(() => {
-    const canvas = gl.domElement;
-    const onContextLost = (event: Event) => {
-      event.preventDefault();
-      setWebglLost(true);
-    };
-    const onContextRestored = () => setWebglLost(false);
-
-    canvas.addEventListener("webglcontextlost", onContextLost, false);
-    canvas.addEventListener("webglcontextrestored", onContextRestored, false);
-
-    return () => {
-      canvas.removeEventListener("webglcontextlost", onContextLost, false);
-      canvas.removeEventListener("webglcontextrestored", onContextRestored, false);
-    };
-  }, [gl, setWebglLost]);
-
-  return null;
+function orientation(yaw: number) {
+  return {x: Math.sin(yaw), z: Math.cos(yaw)};
 }
-
-const frames: FrameData[] = galleryFrameConfig.map((frameData) =>
-  frame(
-    frameData.id,
-    frameData.position,
-    frameData.rotation,
-    frameData.size,
-    frameData.kind ?? "photo",
-    frameData.imageId,
-  ),
-);
-
-const wallBoxes: BoxSpec[] = [
-  box("north-wall", [0, 1.75, -16], [44.5, 3.5, 0.55]),
-  box("south-wall-left", [-12.4, 1.75, 17], [19.2, 3.5, 0.55]),
-  box("south-wall-right", [12.4, 1.75, 17], [19.2, 3.5, 0.55]),
-  box("west-wall", [-22, 1.75, 0.5], [0.55, 3.5, 32.5]),
-  box("east-wall", [22, 1.75, 0.5], [0.55, 3.5, 32.5]),
-  box("left-top-divider", [-10, 1.75, -12.2], [0.45, 3.5, 7.6]),
-  box("left-mid-divider", [-10, 1.75, 0], [0.45, 3.5, 7.2]),
-  box("left-bottom-divider", [-10, 1.75, 12.7], [0.45, 3.5, 8.0]),
-  box("bc-divider", [-16, 1.75, 0], [12, 3.5, 0.45]),
-  box("right-top-divider", [8, 1.75, -12.6], [0.45, 3.5, 6.8]),
-  box("right-bottom-divider", [8, 1.75, 12.7], [0.45, 3.5, 8.0]),
-];
-
-const panelBoxes: BoxSpec[] = [
-  box("panel-a-left", [-5.4, 1.6, 0.3], [0.4, 3.2, 10.4], "#e9e4d9"),
-  box("panel-a-right", [5.4, 1.6, 0.3], [0.4, 3.2, 10.4], "#e9e4d9"),
-  box("plinth-11", [0, 0.45, -1], [3.4, 0.9, 0.8], "#cdbda8"),
-  box("plinth-12", [0, 0.45, 7], [3.4, 0.9, 0.8], "#cdbda8"),
-];
-
-const collisionBoxes = [...wallBoxes, ...panelBoxes];
-
-const zoneLabels: ZoneLabel[] = [
-  { label: "A", position: [0, 0.06, 3.2] },
-  { label: "B", position: [-16, 0.06, -8.2] },
-  { label: "C", position: [-16, 0.06, 8.6] },
-  { label: "D", position: [15.2, 0.06, 2.2] },
-  { label: "IN", position: [0, 0.06, 18.6] },
-];
-
-const floorLightPatches: FloorPatchSpec[] = [
-  { id: "light-a-north", color: "#d6d0c5", opacity: 0.16, position: [0, -8.6], scale: [7.8, 3.0], rotation: 0.08 },
-  { id: "light-a-center", color: "#bbb7ae", opacity: 0.11, position: [1.4, 2.8], scale: [5.4, 7.8], rotation: -0.22 },
-  { id: "light-d-wall", color: "#c7c0b3", opacity: 0.13, position: [15.5, -3.2], scale: [6.2, 8.8], rotation: 0.28 },
-  { id: "light-bc-left", color: "#aaa69d", opacity: 0.1, position: [-16.8, 1.6], scale: [4.6, 13.2], rotation: -0.08 },
-];
-
-const floorShadowPatches: FloorPatchSpec[] = [
-  { id: "shadow-entry", color: "#1b1c1d", opacity: 0.24, position: [0, 15.0], scale: [9.5, 2.8], rotation: 0 },
-  { id: "shadow-left-panel", color: "#202123", opacity: 0.22, position: [-6.2, 2.6], scale: [2.4, 11.8], rotation: -0.04 },
-  { id: "shadow-right-panel", color: "#202123", opacity: 0.22, position: [6.2, 2.6], scale: [2.4, 11.8], rotation: 0.04 },
-  { id: "shadow-b-corner", color: "#171819", opacity: 0.2, position: [-17.7, -11.5], scale: [6.2, 4.2], rotation: 0.12 },
-  { id: "shadow-d-corner", color: "#171819", opacity: 0.18, position: [18.2, 11.8], scale: [6.6, 4.6], rotation: -0.18 },
-];
-
-function frame(
-  id: number,
-  position: [number, number, number],
-  rotation: [number, number, number],
-  size: [number, number] = [2.5, 1.75],
-  kind: "photo" | "object" = "photo",
-  imageId: number | null = id,
-): FrameData {
-  return {
-    id,
-    title: `作品${id}`,
-    color: palette[(id - 1) % palette.length],
-    imageId: imageId ?? undefined,
-    kind,
-    position,
-    rotation,
-    size,
-  };
+function dimensions(work: GalleryWork) {
+  const [w,h] = work.maxSize;
+  return [Math.min(w,h*work.aspect),Math.min(h,w/work.aspect)] as const;
 }
-
-function box(id: string, position: [number, number, number], size: [number, number, number], color?: string): BoxSpec {
-  return { id, position, size, color };
-}
-
-function collidesWithBox(position: THREE.Vector3, boxSpec: BoxSpec) {
-  const halfX = boxSpec.size[0] / 2 + PLAYER_RADIUS;
-  const halfZ = boxSpec.size[2] / 2 + PLAYER_RADIUS;
-
-  return Math.abs(position.x - boxSpec.position[0]) < halfX && Math.abs(position.z - boxSpec.position[2]) < halfZ;
-}
-
-function isWalkable(position: THREE.Vector3) {
-  const insideOuterBounds = position.x > -21.25 && position.x < 21.25 && position.z > -15.25 && position.z < 16.25;
-  const entranceVestibule = Math.abs(position.x) < 2.8 && position.z > 16.0 && position.z < 18.9;
-
-  if (!insideOuterBounds && !entranceVestibule) return false;
-
-  return !collisionBoxes.some((boxSpec) => collidesWithBox(position, boxSpec));
-}
-
-function PlayerController() {
-  const [, getKeys] = useKeyboardControls();
-  const { invalidate } = useThree();
-  const forwardRef = useRef(new THREE.Vector3());
-  const rightRef = useRef(new THREE.Vector3());
-  const nextPositionRef = useRef(new THREE.Vector3());
-  const nextXRef = useRef(new THREE.Vector3());
-  const nextZRef = useRef(new THREE.Vector3());
-
-  useEffect(() => {
-    const movementKeys = new Set(moveMap.flatMap((item) => item.keys));
-    const requestFrame = (event: KeyboardEvent) => {
-      if (!movementKeys.has(event.code)) return;
-      invalidate();
-      window.requestAnimationFrame(() => invalidate());
-    };
-
-    window.addEventListener("keydown", requestFrame);
-    window.addEventListener("keyup", requestFrame);
-
-    return () => {
-      window.removeEventListener("keydown", requestFrame);
-      window.removeEventListener("keyup", requestFrame);
-    };
-  }, [invalidate]);
-
-  useFrame((state, delta) => {
-    const { camera } = state;
-    const pressed = getKeys();
-
-    if (!pressed.forward && !pressed.backward && !pressed.left && !pressed.right) return;
-
-    const forward = forwardRef.current;
-    const right = rightRef.current;
-    const nextPosition = nextPositionRef.current;
-    const nextX = nextXRef.current;
-    const nextZ = nextZRef.current;
-
-    camera.getWorldDirection(forward);
-    forward.y = 0;
-    forward.normalize();
-    right.crossVectors(forward, camera.up).normalize();
-
-    const speed = 6.5 * delta;
-    nextPosition.copy(camera.position);
-    if (pressed.forward) nextPosition.addScaledVector(forward, speed);
-    if (pressed.backward) nextPosition.addScaledVector(forward, -speed);
-    if (pressed.left) nextPosition.addScaledVector(right, -speed);
-    if (pressed.right) nextPosition.addScaledVector(right, speed);
-
-    nextX.set(nextPosition.x, CAMERA_HEIGHT, camera.position.z);
-    nextZ.set(camera.position.x, CAMERA_HEIGHT, nextPosition.z);
-
-    if (isWalkable(nextX)) camera.position.x = nextX.x;
-    if (isWalkable(nextZ)) camera.position.z = nextZ.z;
-    camera.position.y = CAMERA_HEIGHT;
-    invalidate();
-  });
-
-  return null;
-}
-
-function DragLookControls({ dragMovedRef }: { dragMovedRef: MutableRefObject<boolean> }) {
-  const { camera, gl, invalidate } = useThree();
-  const dragState = useRef({
-    active: false,
-    lastX: 0,
-    lastY: 0,
-    pitch: 0,
-    totalMove: 0,
-    yaw: 0,
-  });
-
-  useEffect(() => {
-    const canvas = gl.domElement;
-    camera.rotation.order = "YXZ";
-
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.button !== 0) return;
-      dragState.current.active = true;
-      dragState.current.lastX = event.clientX;
-      dragState.current.lastY = event.clientY;
-      dragState.current.pitch = camera.rotation.x;
-      dragState.current.totalMove = 0;
-      dragState.current.yaw = camera.rotation.y;
-      dragMovedRef.current = false;
-      canvas.setPointerCapture?.(event.pointerId);
-      invalidate();
-    };
-
-    const onPointerMove = (event: PointerEvent) => {
-      if (!dragState.current.active) return;
-
-      const deltaX = event.clientX - dragState.current.lastX;
-      const deltaY = event.clientY - dragState.current.lastY;
-      dragState.current.lastX = event.clientX;
-      dragState.current.lastY = event.clientY;
-      dragState.current.totalMove += Math.abs(deltaX) + Math.abs(deltaY);
-
-      if (dragState.current.totalMove > 5) dragMovedRef.current = true;
-
-      dragState.current.yaw -= deltaX * 0.004;
-      dragState.current.pitch -= deltaY * 0.004;
-      dragState.current.pitch = THREE.MathUtils.clamp(
-        dragState.current.pitch,
-        -Math.PI / 2 + 0.08,
-        Math.PI / 2 - 0.08,
-      );
-      camera.rotation.set(dragState.current.pitch, dragState.current.yaw, 0, "YXZ");
-      invalidate();
-    };
-
-    const onPointerUp = (event: PointerEvent) => {
-      dragState.current.active = false;
-      canvas.releasePointerCapture?.(event.pointerId);
-      window.setTimeout(() => {
-        dragMovedRef.current = false;
-      }, 120);
-      invalidate();
-    };
-
-    canvas.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-
-    return () => {
-      canvas.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-    };
-  }, [camera, dragMovedRef, gl, invalidate]);
-
-  return null;
-}
-
-function CameraPoseReporter({ reportPose }: { reportPose: (pose: CameraPose) => void }) {
-  const lastReport = useRef(0);
-
-  useFrame(({ camera, clock }) => {
-    if (clock.elapsedTime - lastReport.current < 0.08) return;
-    lastReport.current = clock.elapsedTime;
-    reportPose({
-      x: camera.position.x,
-      z: camera.position.z,
-      rotation: camera.rotation.y,
-    });
-  });
-
-  return null;
-}
-
-function Room() {
-  return (
-    <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[46, 36]} />
-        <meshLambertMaterial color="#5d6061" />
-      </mesh>
-      <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[44, 32.8]} />
-        <meshBasicMaterial color="#8a8d8c" transparent opacity={0.08} />
-      </mesh>
-      <FloorMoodLayer />
-      <mesh position={[0, 3.55, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[46, 36]} />
-        <meshLambertMaterial color="#8a857b" />
-      </mesh>
-      {[...wallBoxes, ...panelBoxes].map((wall) => (
-        <WallBox key={wall.id} wall={wall} />
-      ))}
-      <mesh position={[0, 0.02, 17.95]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[4.9, 2.1]} />
-        <meshBasicMaterial color="#9b9c98" transparent opacity={0.42} />
-      </mesh>
-      <gridHelper args={[44, 22, "#3c3f40", "#6d7070"]} position={[0, 0.03, 0]} />
-      {zoneLabels.map((zone) => (
-        <ZoneMarker key={zone.label} zone={zone} />
-      ))}
-    </group>
-  );
-}
-
-function FloorMoodLayer() {
-  return (
-    <group>
-      {floorLightPatches.map((patch) => (
-        <FloorPatch key={patch.id} patch={patch} y={0.018} blending={THREE.AdditiveBlending} />
-      ))}
-      {floorShadowPatches.map((patch) => (
-        <FloorPatch key={patch.id} patch={patch} y={0.021} />
-      ))}
-    </group>
-  );
-}
-
-function FloorPatch({
-  blending,
-  patch,
-  y,
-}: {
-  blending?: THREE.Blending;
-  patch: FloorPatchSpec;
-  y: number;
-}) {
-  return (
-    <mesh
-      position={[patch.position[0], y, patch.position[1]]}
-      renderOrder={1}
-      rotation={[-Math.PI / 2, 0, patch.rotation ?? 0]}
-      scale={[patch.scale[0], patch.scale[1], 1]}
-    >
-      <circleGeometry args={[1, 48]} />
-      <meshBasicMaterial
-        blending={blending}
-        color={patch.color}
-        depthWrite={false}
-        toneMapped={false}
-        transparent
-        opacity={patch.opacity}
-      />
-    </mesh>
-  );
-}
-
-function ZoneMarker({ zone }: { zone: ZoneLabel }) {
-  return (
-    <mesh position={zone.position} rotation={[-Math.PI / 2, 0, 0]}>
-      <ringGeometry args={[0.7, 0.75, 32]} />
-      <meshBasicMaterial color="#2f2a22" transparent opacity={0.45} />
-    </mesh>
-  );
-}
-
-function WallBox({ wall }: { wall: BoxSpec }) {
-  const isStructureWall = !wall.color;
-
-  return (
-    <mesh position={wall.position}>
-      <boxGeometry args={wall.size} />
-      <meshLambertMaterial
-        color={wall.color ?? "#777b7b"}
-        emissive={isStructureWall ? "#242728" : "#000000"}
-        emissiveIntensity={isStructureWall ? 0.1 : 0}
-      />
-    </mesh>
-  );
-}
-
-function FrameLightWash({
-  hasImage,
-  height,
-  width,
-}: {
-  hasImage: boolean;
-  height: number;
-  width: number;
-}) {
-  return (
-    <mesh position={[0, 0.08, 0.015]} renderOrder={0}>
-      <planeGeometry args={[width + 0.72, height + 0.72]} />
-      <meshBasicMaterial
-        blending={THREE.AdditiveBlending}
-        color="#efe8dc"
-        depthWrite={false}
-        opacity={hasImage ? 0.09 : 0.04}
-        toneMapped={false}
-        transparent
-      />
-    </mesh>
-  );
-}
-
-function PhotoFrame({
-  atlasTexture,
-  dragMovedRef,
-  frame,
-  selectedFrameId,
-  selectFrame,
-}: {
-  atlasTexture: THREE.Texture;
-  dragMovedRef: MutableRefObject<boolean>;
-  frame: FrameData;
-  selectedFrameId: number | null;
-  selectFrame: (frame: FrameData, origin: ClickOrigin) => void;
-}) {
-  if (frame.kind === "object") {
-    return (
-      <group position={frame.position} rotation={frame.rotation}>
-        <mesh position={[0, -0.55, 0]}>
-          <boxGeometry args={[1.45, 0.34, 1.45]} />
-          <meshLambertMaterial color="#f0ede6" />
-        </mesh>
-        <mesh>
-          <sphereGeometry args={[0.48, 20, 12]} />
-          <meshLambertMaterial color={frame.color} emissive={frame.color} emissiveIntensity={0.08} />
-        </mesh>
-      </group>
-    );
+function workPose(work:GalleryWork, aspect:number):Pose {
+  const [w,h]=dimensions(work);
+  const n=orientation(work.yaw);
+  const halfFov=THREE.MathUtils.degToRad(24.5);
+  const ideal=clamp(Math.max(h/(2*Math.tan(halfFov)),w/(2*Math.tan(halfFov)*Math.max(aspect,.39)))*1.49,2.8,7.75);
+  const [artX,artY,artZ]=work.position;
+  let best:Pose|null=null,cost=Infinity;
+  for(const shift of [0,.45,-.45,.85,-.85,1.2,-1.2]){
+    for(let dist=2.25;dist<=8.3;dist+=.22){
+      const x=artX+n.x*dist+n.z*shift,z=artZ+n.z*dist-n.x*shift;
+      if(!walkable(x,z)||findGalleryRoom(x,z)?.id!==work.room)continue;
+      const score=Math.abs(dist-ideal)+Math.abs(shift)*1.4;
+      if(score<cost){
+        cost=score;
+        best={x,z,yaw:Math.atan2(x-artX,z-artZ),pitch:Math.atan2(artY-eye,Math.hypot(x-artX,z-artZ))};
+      }
+    }
   }
-
-  const maxSize = frame.size ?? [2.5, 1.75];
-  const imageId = frame.imageId ?? null;
-  const atlasItem = imageId ? atlasItems[(imageId - 1) % atlasItems.length] : null;
-  const aspect = atlasItem?.aspect ?? maxSize[0] / maxSize[1];
-  const [width, height] = fitInsideAspect(maxSize, aspect);
-
-  return (
-    <group position={frame.position} rotation={frame.rotation}>
-      <FrameLightWash hasImage={Boolean(atlasItem)} width={width} height={height} />
-      <mesh position={[0, 0, -0.06]}>
-        <boxGeometry args={[width + 0.34, height + 0.34, 0.16]} />
-        <meshLambertMaterial color="#3a332b" />
-      </mesh>
-      {atlasItem ? (
-        <AtlasPhotoPlane
-          dragMovedRef={dragMovedRef}
-          frame={frame}
-          forceVisible={selectedFrameId === frame.id}
-          item={atlasItem}
-          selectFrame={selectFrame}
-          texture={atlasTexture}
-          width={width}
-          height={height}
-        />
-      ) : (
-        <mesh position={[0, 0, 0.03]}>
-          <planeGeometry args={[width, height]} />
-          <meshBasicMaterial color="#efe7da" />
-        </mesh>
-      )}
-      <mesh position={[0, -height / 2 - 0.26, 0.07]}>
-        <planeGeometry args={[0.58, 0.12]} />
-        <meshBasicMaterial color="#11100c" />
-      </mesh>
-    </group>
-  );
+  return best??destinations[work.room]??entry;
 }
 
-function fitInsideAspect([maxWidth, maxHeight]: [number, number], aspect: number): [number, number] {
-  const maxAspect = maxWidth / maxHeight;
+const turn=(from:number,to:number)=>THREE.MathUtils.euclideanModulo(to-from+Math.PI,tau)-Math.PI;
 
-  if (aspect > maxAspect) return [maxWidth, maxWidth / aspect];
-
-  return [maxHeight * aspect, maxHeight];
-}
-
-function AtlasPhotoPlane({
-  dragMovedRef,
-  forceVisible,
-  frame,
-  height,
-  item,
-  selectFrame,
-  texture,
-  width,
-}: {
-  dragMovedRef: MutableRefObject<boolean>;
-  forceVisible: boolean;
-  frame: FrameData;
-  height: number;
-  item: (typeof atlasItems)[number];
-  selectFrame: (frame: FrameData, origin: ClickOrigin) => void;
-  texture: THREE.Texture;
-  width: number;
-}) {
-  const meshRef = useRef<THREE.Mesh>(null);
-  const framePositionRef = useRef(new THREE.Vector3(...frame.position));
-  const toFrameRef = useRef(new THREE.Vector3());
-  const cameraForwardRef = useRef(new THREE.Vector3());
-  const geometry = useMemo(() => {
-    const photoGeometry = new THREE.PlaneGeometry(width, height);
-
-    photoGeometry.setAttribute(
-      "uv",
-      new THREE.Float32BufferAttribute(
-        [
-          item.u0,
-          item.v1,
-          item.u1,
-          item.v1,
-          item.u0,
-          item.v0,
-          item.u1,
-          item.v0,
-        ],
-        2,
-      ),
-    );
-
-    return photoGeometry;
-  }, [height, item.u0, item.u1, item.v0, item.v1, width]);
-
-  const handleClick = useCallback(
-    (event: ThreeEvent<MouseEvent>) => {
-      event.stopPropagation();
-      if (dragMovedRef.current) return;
-      if (!frame.imageId) return;
-      selectFrame(frame, { x: event.nativeEvent.clientX, y: event.nativeEvent.clientY });
-    },
-    [dragMovedRef, frame, selectFrame],
-  );
-
-  useFrame(({ camera }) => {
-    if (!meshRef.current) return;
-
-    const toFrame = toFrameRef.current.copy(framePositionRef.current).sub(camera.position);
-    const cameraForward = cameraForwardRef.current;
-    camera.getWorldDirection(cameraForward);
-    const viewDot = cameraForward.dot(toFrame.normalize());
-
-    meshRef.current.visible = forceVisible || viewDot >= PHOTO_RENDER_DOT;
-  });
-
-  return (
-    <mesh ref={meshRef} geometry={geometry} onClick={handleClick} position={[0, 0, 0.03]}>
-      <meshBasicMaterial map={texture} toneMapped={false} />
-    </mesh>
-  );
-}
-
-function GalleryScene({
-  dragMovedRef,
-  reportPose,
-  selectedFrameId,
-  selectFrame,
-}: {
-  dragMovedRef: MutableRefObject<boolean>;
-  reportPose: (pose: CameraPose) => void;
-  selectedFrameId: number | null;
-  selectFrame: (frame: FrameData, origin: ClickOrigin) => void;
-}) {
-  const atlasTexture = useTexture(ATLAS_URL);
-
-  atlasTexture.colorSpace = THREE.SRGBColorSpace;
-  atlasTexture.anisotropy = 4;
-  atlasTexture.generateMipmaps = true;
-  atlasTexture.minFilter = THREE.LinearMipmapLinearFilter;
-  atlasTexture.magFilter = THREE.LinearFilter;
-
-  return (
-    <>
-      <color attach="background" args={["#05070a"]} />
-      <fog attach="fog" args={["#151719", 24, 66]} />
-      <ambientLight color="#d8d4cc" intensity={0.58} />
-      <hemisphereLight args={["#f0e8dc", "#5c6264", 0.85]} />
-      <directionalLight position={[-7, 8, 10]} color="#ddd4c6" intensity={0.45} />
-      <pointLight position={[0, 3.25, 0]} color="#d8dcda" intensity={0.62} distance={30} decay={1.35} />
-      <pointLight position={[0, 3.15, 13]} color="#ddd6cc" intensity={0.42} distance={22} decay={1.45} />
-      <Room />
-      {frames.map((frame) => (
-        <PhotoFrame
-          key={frame.id}
-          atlasTexture={atlasTexture}
-          dragMovedRef={dragMovedRef}
-          frame={frame}
-          selectedFrameId={selectedFrameId}
-          selectFrame={selectFrame}
-        />
-      ))}
-      <PlayerController />
-      <DragLookControls dragMovedRef={dragMovedRef} />
-      <CameraPoseReporter reportPose={reportPose} />
-    </>
-  );
-}
-
-function toMapPosition(x: number, z: number) {
-  const mapWidth = MAP_BOUNDS.maxX - MAP_BOUNDS.minX;
-  const mapHeight = MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ;
-
-  return {
-    left: `${((x - MAP_BOUNDS.minX) / mapWidth) * 100}%`,
-    top: `${((z - MAP_BOUNDS.minZ) / mapHeight) * 100}%`,
-  };
-}
-
-function MiniMap({ pose }: { pose: CameraPose }) {
-  return (
-    <div className="absolute bottom-5 right-5 z-10 w-64 rounded-3xl border border-white/15 bg-[#0b0b09]/70 p-4 text-[#f4eddf] shadow-[0_18px_45px_rgba(0,0,0,0.38)] backdrop-blur-xl">
-      <div className="mb-3 flex items-center justify-between text-xs font-bold tracking-[0.22em] text-[#f4eddf]/70">
-        <span>MINI MAP</span>
-        <span>展馆平面</span>
-      </div>
-      <div className="relative h-44 overflow-hidden rounded-2xl border border-white/10 bg-[#efe7da]">
-        {[...wallBoxes, ...panelBoxes].map((boxSpec) => (
-          <div
-            key={boxSpec.id}
-            className={boxSpec.color ? "absolute bg-[#d7cdbc]" : "absolute bg-[#222]"}
-            style={{
-              left: toMapPosition(boxSpec.position[0] - boxSpec.size[0] / 2, boxSpec.position[2]).left,
-              top: toMapPosition(boxSpec.position[0], boxSpec.position[2] - boxSpec.size[2] / 2).top,
-              width: `${(boxSpec.size[0] / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX)) * 100}%`,
-              height: `${(boxSpec.size[2] / (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ)) * 100}%`,
-            }}
-          />
-        ))}
-        {zoneLabels.slice(0, 4).map((zone) => {
-          const position = toMapPosition(zone.position[0], zone.position[2]);
-
-          return (
-            <span
-              key={zone.label}
-              className="absolute -translate-x-1/2 -translate-y-1/2 text-[10px] font-black text-[#11100c]/55"
-              style={position}
-            >
-              {zone.label.replace("展区", "")}
-            </span>
-          );
-        })}
-        <div
-          className="absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#ff5d2a] shadow-[0_0_18px_rgba(255,93,42,0.9)]"
-          style={{
-            ...toMapPosition(pose.x, pose.z),
-            transform: `translate(-50%, -50%) rotate(${-pose.rotation}rad)`,
-          }}
-        >
-          <span className="absolute left-1/2 top-[-8px] h-3 w-0.5 -translate-x-1/2 rounded-full bg-[#ff5d2a]" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PhotoModal({
-  frame,
-  onClose,
-  origin,
-}: {
-  frame: FrameData;
-  onClose: () => void;
-  origin: ClickOrigin;
-}) {
-  const imageId = frame.imageId;
-  const photo = imageId ? photoPreviews[(imageId - 1) % photoPreviews.length] : undefined;
-  const originStyle = {
-    animation: "galleryModalZoomIn 520ms cubic-bezier(0.16, 1, 0.3, 1) both",
-    transformOrigin: `${origin.x}px ${origin.y}px`,
-  };
+function CameraRig({input,command,drawPlan}:{input:SharedInput;command:Command;drawPlan:(x:number,z:number,yaw:number)=>void}) {
+  const {camera,gl,invalidate,size}=useThree();
+  const pose=useRef<Pose>({...entry});
+  const waypoints=useRef<PlanPoint[]>([]);
+  const destination=useRef<Pose|null>(null);
+  const lastReport=useRef(-1);
+  const motion=useRef(false);
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+    const observe=window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync=()=>{motion.current=observe.matches};
+    sync();observe.addEventListener("change",sync);
+    return ()=>observe.removeEventListener("change",sync);
+  }, []);
+
+  useEffect(()=>{
+    const next=command.work?workPose(command.work,size.width/Math.max(1,size.height)):(command.area?destinations[command.area]??entry:entry);
+    if(motion.current){Object.assign(pose.current,next);waypoints.current=[];destination.current=null;}
+    else {waypoints.current=museumRoute(pose.current,next);destination.current=waypoints.current.length?next:null;}
+    invalidate();
+  // Resizing must not move a manually positioned camera.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[command,invalidate]);
+
+  useEffect(()=>{
+    const canvas=gl.domElement;
+    let sliding:{ id:number;x:number;y:number;lastX:number;lastY:number }|null=null;
+    const interrupt=()=>{waypoints.current=[];destination.current=null;};
+    const typing=(target:EventTarget|null)=>target instanceof HTMLElement &&
+      (target.isContentEditable||Boolean(target.closest("input,textarea,select,[role=dialog],dialog[open]")));
+    const clearKeys=()=>{input.current.dirs.clear();invalidate()};
+    const down=(e:KeyboardEvent)=>{
+      const key=keysByCode[e.code];if(!key||!input.current.enabled||typing(e.target)||e.metaKey||e.ctrlKey||e.altKey)return;
+      e.preventDefault();input.current.dirs.add(key);interrupt();invalidate();
     };
-
-    window.addEventListener("keydown", onKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
+    const up=(e:KeyboardEvent)=>{const key=keysByCode[e.code];if(key){input.current.dirs.delete(key);invalidate()}};
+    const start=(e:PointerEvent)=>{
+      if(!input.current.enabled||e.button!==0||!e.isPrimary)return;
+      input.current.dragged=false;sliding={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY};
     };
-  }, [onClose]);
+    const move=(e:PointerEvent)=>{
+      if(!sliding||sliding.id!==e.pointerId||!input.current.enabled)return;
+      if(!input.current.dragged&&Math.hypot(e.clientX-sliding.x,e.clientY-sliding.y)<5)return;
+      input.current.dragged=true;interrupt();
+      pose.current.yaw-=(e.clientX-sliding.lastX)*.0034;
+      pose.current.pitch=clamp(pose.current.pitch+(e.clientY-sliding.lastY)*.0031,-.62,.62);
+      sliding.lastX=e.clientX;sliding.lastY=e.clientY;
+      canvas.style.cursor="grabbing";invalidate();
+    };
+    const end=()=>{sliding=null;canvas.style.cursor=""};
+    window.addEventListener("keydown",down);window.addEventListener("keyup",up);
+    window.addEventListener("blur",clearKeys);
+    window.addEventListener("pointermove",move);window.addEventListener("pointerup",end);window.addEventListener("pointercancel",end);
+    canvas.addEventListener("pointerdown",start);
+    return ()=>{
+      window.removeEventListener("keydown",down);window.removeEventListener("keyup",up);
+      window.removeEventListener("blur",clearKeys);
+      window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",end);window.removeEventListener("pointercancel",end);
+      canvas.removeEventListener("pointerdown",start);
+    };
+  },[gl,input,invalidate]);
 
-  if (!photo) return null;
-
-  return (
-    <div
-      className="absolute inset-0 z-30 bg-black/62 animate-[galleryModalFadeIn_360ms_ease-out_both]"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${frame.title} 放大预览`}
-    >
-      <div
-        className="absolute inset-0 grid place-items-center p-5"
-        style={originStyle}
-      >
-        <div
-          className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-[2rem] bg-[#f4eddf] p-3 text-[#11100c] shadow-[0_32px_90px_rgba(0,0,0,0.55)] animate-[galleryModalCardIn_620ms_cubic-bezier(0.16,1,0.3,1)_both]"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <div className="mb-3 flex items-center justify-between gap-4 px-2">
-            <div>
-              <p className="text-xs font-black tracking-[0.28em] text-[#6f6253]">PHOTO PREVIEW</p>
-              <h3 className="mt-1 text-xl font-bold">{frame.title}</h3>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-full bg-[#11100c] px-4 py-2 text-sm font-bold text-[#f4eddf] transition hover:bg-[#ff5d2a]"
-            >
-              关闭
-            </button>
-          </div>
-          <div className="grid min-h-0 flex-1 place-items-center overflow-hidden rounded-[1.4rem] bg-[#11100c]">
-            {/* eslint-disable-next-line @next/next/no-img-element -- Modal preview uses generated static thumbnails. */}
-            <img
-              alt={frame.title}
-              className="block max-h-[72vh] max-w-full object-contain"
-              decoding="async"
-              draggable={false}
-              src={photo.modalSrc}
-            />
-          </div>
-        </div>
-      </div>
-      <style jsx global>{`
-        @keyframes galleryModalFadeIn {
-          from {
-            opacity: 0;
-          }
-          to {
-            opacity: 1;
-          }
+  useFrame(({clock},delta)=>{
+    const dt=Math.min(.034,delta), p=pose.current;
+    const held=input.current.dirs;
+    let moveX=0,moveZ=0;
+    if(input.current.enabled&&held.size){
+      waypoints.current=[];destination.current=null;
+      const right=Number(held.has("e"))-Number(held.has("w"));
+      const forward=Number(held.has("n"))-Number(held.has("s"));
+      const mag=Math.max(1,Math.hypot(right,forward));
+      moveX=(Math.cos(p.yaw)*right-Math.sin(p.yaw)*forward)*dt*3.9/mag;
+      moveZ=(-Math.sin(p.yaw)*right-Math.cos(p.yaw)*forward)*dt*3.9/mag;
+      if(walkable(p.x+moveX,p.z))p.x+=moveX;
+      if(walkable(p.x,p.z+moveZ))p.z+=moveZ;
+    } else if(destination.current&&input.current.enabled) {
+      const target=destination.current;
+      const next=waypoints.current[0];
+      let aim=target.yaw,pitch=target.pitch;
+      if(next){
+        const dx=next.x-p.x,dz=next.z-p.z,d=Math.hypot(dx,dz);
+        const last=waypoints.current.length===1;
+        if(d>.18){
+          const heading=Math.atan2(-dx,-dz);
+          const blend=last?THREE.MathUtils.smoothstep(d,1.2,4.2):1;
+          aim=target.yaw+turn(target.yaw,heading)*blend;
+          pitch=target.pitch*(1-blend)+.014*blend;
         }
-
-        @keyframes galleryModalZoomIn {
-          0% {
-            opacity: 0;
-            filter: blur(10px);
-            transform: scale(0.18);
-          }
-          45% {
-            opacity: 1;
-            filter: blur(2px);
-            transform: scale(0.88);
-          }
-          72% {
-            transform: scale(1.015);
-          }
-          100% {
-            opacity: 1;
-            filter: blur(0);
-            transform: scale(1);
-          }
-        }
-
-        @keyframes galleryModalCardIn {
-          0% {
-            opacity: 0;
-            transform: translateY(18px);
-          }
-          45% {
-            opacity: 0.72;
-          }
-          100% {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-      `}</style>
-    </div>
-  );
+        const step=Math.min(d,dt*(last?Math.max(1.05,Math.min(8.1,d*2.75)):8.1));
+        if(d<.034){p.x=next.x;p.z=next.z;waypoints.current.shift()}
+        else {p.x+=dx*step/d;p.z+=dz*step/d}
+      }
+      const arc=turn(p.yaw,aim);
+      p.yaw+=arc*(1-Math.exp(-dt*5.9));
+      p.pitch=THREE.MathUtils.damp(p.pitch,pitch,5.9,dt);
+      if(!waypoints.current.length&&Math.abs(turn(p.yaw,target.yaw))<.002&&Math.abs(target.pitch-p.pitch)<.002)destination.current=null;
+    }
+    camera.rotation.set(p.pitch,p.yaw,0,"YXZ");
+    camera.position.set(p.x,eye,p.z);
+    if(clock.elapsedTime-lastReport.current>.06||!destination.current){
+      drawPlan(p.x,p.z,p.yaw);lastReport.current=clock.elapsedTime;
+    }
+    if((held.size||destination.current)&&input.current.enabled)invalidate();
+  });
+  return null;
 }
 
-const GalleryCanvas = memo(function GalleryCanvas({
-  dragMovedRef,
-  reportPose,
-  selectedFrameId,
-  selectFrame,
-  setWebglLost,
-}: GalleryCanvasProps) {
-  return (
-    <KeyboardControls map={moveMap}>
-      <Canvas dpr={canvasDprConfig} frameloop="demand" gl={canvasGlConfig} camera={canvasCameraConfig}>
-        <ContextLossMonitor setWebglLost={setWebglLost} />
-        <GalleryScene
-          dragMovedRef={dragMovedRef}
-          reportPose={reportPose}
-          selectedFrameId={selectedFrameId}
-          selectFrame={selectFrame}
-        />
-      </Canvas>
-    </KeyboardControls>
-  );
-});
+function ArtImage({id,width,height,y}:{id:number;width:number;height:number;y:number}) {
+  const {gl,invalidate}=useThree();
+  const source=useLoader(THREE.TextureLoader,photoSrc(id));
+  useLayoutEffect(()=>{
+    source.colorSpace=THREE.SRGBColorSpace;
+    source.anisotropy=Math.min(8,gl.capabilities.getMaxAnisotropy());
+    source.minFilter=THREE.LinearMipmapLinearFilter;
+    source.magFilter=THREE.LinearFilter;
+    source.needsUpdate=true;
+    invalidate();
+  },[source,gl,invalidate]);
+  return <mesh position={[0,y,.109]}>
+    <planeGeometry args={[width,height]} />
+    <meshBasicMaterial map={source} toneMapped={false} />
+  </mesh>;
+}
+
+const shadowVert=`
+varying vec2 vUv;
+void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+`;
+const shadowFrag=`
+varying vec2 vUv;
+void main(){
+  vec2 edge=max(abs(vUv-.5)-vec2(.37,.36),vec2(0.));
+  float a=(1.-smoothstep(.005,.14,length(edge)))*.26;
+  gl_FragColor=vec4(.19,.15,.11,a);
+  #include <colorspace_fragment>
+}
+`;
+function Artwork({work,order,input,onOpen}:{work:GalleryWork;order:number;input:SharedInput;onOpen:(work:GalleryWork)=>void}){
+  const {gl}=useThree();
+  const [w,h]=dimensions(work);
+  const margin=.103;
+  const width=w+margin*2, height=h+margin*2.22;
+  const rail=.041;
+  const click=(e:ThreeEvent<MouseEvent>)=>{
+    if(input.current.dragged||!input.current.enabled)return;
+    e.stopPropagation();gl.domElement.style.cursor="";onOpen(work);
+  };
+  const num = String(order+1).padStart(2,"0");
+  return <group position={work.position} rotation={[0,work.yaw,0]}>
+    <mesh position={[.025,-.055,-.105]} renderOrder={1}>
+      <planeGeometry args={[width+.48,height+.48]} />
+      <shaderMaterial vertexShader={shadowVert} fragmentShader={shadowFrag} depthWrite={false} transparent />
+    </mesh>
+    <group onClick={click} onPointerOver={(e)=>{
+      e.stopPropagation();if(!input.current.dragged)gl.domElement.style.cursor="pointer";
+    }} onPointerOut={()=>{if(!input.current.dragged)gl.domElement.style.cursor=""}}>
+      <mesh position={[0,0,.024]}>
+        <boxGeometry args={[width+rail*2,height+rail*2,.12]} />
+        <meshStandardMaterial color="#342d26" roughness={.7} metalness={.12} />
+      </mesh>
+      <mesh position={[0,0,.092]}>
+        <planeGeometry args={[width,height]} />
+        <meshBasicMaterial color="#eee8db" toneMapped={false} />
+      </mesh>
+      <mesh position={[0,.01,.102]}>
+        <planeGeometry args={[w+.025,h+.025]} />
+        <meshBasicMaterial color="#302b25" toneMapped={false} />
+      </mesh>
+      <Suspense fallback={null}><ArtImage id={work.id} width={w} height={h} y={.01} /></Suspense>
+    </group>
+    <Placard position={[width*.5-.15,-height*.5-.22,-.102]} label={num} />
+  </group>;
+}
+
+function Placard({position,label}:{position:[number,number,number];label:string}) {
+  const texture=useMemo(()=>{
+    const canvas=document.createElement("canvas");
+    canvas.width=192;canvas.height=88;
+    const ctx=canvas.getContext("2d")!;
+    ctx.fillStyle="#e9e2d5";ctx.fillRect(0,0,192,88);
+    ctx.fillStyle="#3a342d";ctx.font="35px Georgia";ctx.fillText(label,18,51);
+    ctx.fillStyle="#736151";ctx.fillRect(72,24,98,3);ctx.fillRect(72,39,83,2);ctx.fillRect(72,54,93,2);
+    const texture=new THREE.CanvasTexture(canvas);
+    texture.colorSpace=THREE.SRGBColorSpace;
+    return texture;
+  },[label]);
+  useEffect(()=>()=>texture.dispose(),[texture]);
+  return <mesh position={position}>
+    <planeGeometry args={[.31,.142]} />
+    <meshBasicMaterial map={texture} toneMapped={false} />
+  </mesh>;
+}
+
+const wallSigns = [
+  {room:"west" as const, at:[-4.492,3.63,-.35] as const, yaw:Math.PI/2},
+  {room:"east" as const, at:[4.492,3.91,-1.275] as const, yaw:-Math.PI/2},
+  {room:"north" as const, at:[0,3.48,-5.892] as const, yaw:0},
+];
+function WayfindingMark({room,at,yaw}: (typeof wallSigns)[number]) {
+  const print=useMemo(()=>{
+    const roomData=galleryRooms.find(r=>r.id===room)!;
+    const board=document.createElement("canvas");board.width=640;board.height=138;
+    const ctx=board.getContext("2d")!;
+    ctx.fillStyle="#89725a";ctx.fillRect(7,27,110,2);
+    ctx.fillStyle="#514338";ctx.font="48px Georgia";ctx.fillText(roomData.code,12,94);
+    ctx.font='500 44px "Noto Sans CJK SC","PingFang SC",sans-serif';
+    ctx.fillText(roomData.label,146,57);
+    ctx.fillStyle="#73604d";ctx.font="24px Georgia";ctx.fillText(roomData.en.toUpperCase(),148,102);
+    const t=new THREE.CanvasTexture(board);
+    t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;
+    return t;
+  },[room]);
+  useEffect(()=>()=>print.dispose(),[print]);
+  return <mesh position={[...at]} rotation={[0,yaw,0]}>
+    <planeGeometry args={[1.64,.35]}/>
+    <meshBasicMaterial map={print} toneMapped={false} alphaTest={.3}/>
+  </mesh>;
+}
+
+function supportsWebGL() {
+  if (typeof document === "undefined") return false;
+  try {
+    const probe = document.createElement("canvas").getContext("webgl2");
+    if (!probe) return false;
+    probe.getExtension("WEBGL_lose_context")?.loseContext();
+    return true;
+  } catch { return false; }
+}
+
+function QualityBudget() {
+  const {setDpr,size}=useThree();
+  useEffect(()=>{
+    const pixels = Math.max(1,size.width*size.height);
+    setDpr(Math.min(clamp(window.devicePixelRatio||1,1,2),Math.max(1,Math.sqrt(5_400_000/pixels))));
+  },[setDpr,size.height,size.width]);
+  return null;
+}
+
+function ContextMonitor({onLoss}:{onLoss:()=>void}) {
+  const {gl}=useThree();
+  useEffect(()=>{
+    const lost=(e:Event)=>{e.preventDefault();onLoss()};
+    gl.domElement.addEventListener("webglcontextlost",lost);
+    return ()=>gl.domElement.removeEventListener("webglcontextlost",lost);
+  },[gl,onLoss]);
+  return null;
+}
+
+class CanvasBoundary extends Component<{children:ReactNode;fallback:ReactNode;onError:()=>void},{failed:boolean}> {
+  state={failed:false};
+  static getDerivedStateFromError(){return {failed:true}}
+  componentDidCatch(){this.props.onError()}
+  render(){return this.state.failed?this.props.fallback:this.props.children}
+}
+
+const entries=[["n","↑","向前"],["w","←","向左"],["s","↓","向后"],["e","→","向右"]] as const;
+
+function Viewer({work,onClose,onNavigate}:{work:GalleryWork;onClose:()=>void;onNavigate:(delta:number)=>void}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const index=galleryWorks.findIndex((w)=>w.id===work.id);
+  useEffect(()=>{
+    const el=dialog.current;
+    el?.showModal();
+    return ()=>{if(el?.open)el.close()};
+  },[]);
+  return <dialog ref={dialog} className="gallery-viewer" aria-label={`观看摄影作品 ${String(index+1).padStart(2,"0")}`}
+    onCancel={(e)=>{e.preventDefault();onClose()}}
+    onClick={(e)=>{if(e.target===e.currentTarget)onClose()}}
+    onKeyDown={(e)=>{
+      if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();onNavigate(e.key==="ArrowLeft"?-1:1)}
+    }}>
+    <div className="gallery-viewer-inner">
+      <header><span>{work.section} / {String(index+1).padStart(2,"0")}</span>
+        <button type="button" onClick={onClose} aria-label="关闭作品预览" autoFocus>关闭 <span aria-hidden="true">×</span></button>
+      </header>
+      <figure>
+        {/* eslint-disable-next-line @next/next/no-img-element -- Local, pre-optimized original-aspect display masters. */}
+        <img key={work.id} src={photoSrc(work.id,"modal")} alt={work.alt} draggable={false} />
+      </figure>
+      <footer>
+        <button type="button" onClick={()=>onNavigate(-1)}>上一件</button>
+        <span aria-live="polite">{String(index+1).padStart(2,"0")} / {galleryWorks.length}</span>
+        <button type="button" onClick={()=>onNavigate(1)}>下一件</button>
+      </footer>
+    </div>
+  </dialog>;
+}
+
+function PlanDiagram({dot,active}:{dot:RefObject<SVGGElement|null>;active:AreaId}) {
+  const {x0,x1,z0,z1}=planBounds;
+  return <svg aria-label="中庭、三间展厅和回廊的平面图" role="img" className="gallery-map-svg"
+    viewBox={`${x0} ${z0} ${x1-x0} ${z1-z0}`}>
+    {galleryRooms.map(r=><g key={r.id}>
+      <rect x={r.x0} y={r.z0} width={r.x1-r.x0} height={r.z1-r.z0}
+        className={active===r.id?"gallery-map-room current":"gallery-map-room"}/>
+      {r.code&&<text x={(r.x0+r.x1)/2} y={(r.z0+r.z1)/2+.58} textAnchor="middle">{r.id==="entry"?"入口":r.id==="atrium"?"中庭":r.code}</text>}
+    </g>)}
+    {galleryWalls.map((w,i)=><line key={i} x1={w.axis==="x"?w.at:w.from} y1={w.axis==="x"?w.from:w.at}
+      x2={w.axis==="x"?w.at:w.to} y2={w.axis==="x"?w.to:w.at} stroke="#f4ecdb" strokeOpacity=".75" strokeWidth=".13"/>)}
+    {galleryPortals.map((w,i)=><line key={i} x1={w.axis==="x"?w.at:w.from} y1={w.axis==="x"?w.from:w.at}
+      x2={w.axis==="x"?w.at:w.to} y2={w.axis==="x"?w.to:w.at} stroke="#c1aa81" strokeOpacity=".85" strokeWidth=".11" strokeDasharray=".22 .21"/>)}
+    {galleryObstacles.map((b,i)=><rect key={i} x={b.x0} y={b.z0} width={b.x1-b.x0} height={b.z1-b.z0} fill={b.kind==="garden"?"#89927b":"#a18c76"} opacity=".7"/>)}
+    <g ref={dot} transform={`translate(${entry.x} ${entry.z})`}><path d="M0-.82 .55 .65 0 .38-.55 .65Z" fill="#ffbf91" stroke="#32251b" strokeWidth=".10"/></g>
+  </svg>;
+}
 
 export default function GalleryExperience() {
-  const [cameraPose, setCameraPose] = useState<CameraPose>({ x: 0, z: 12, rotation: 0 });
-  const [webglLost, setWebglLost] = useState(false);
-  const [selectedFrame, setSelectedFrame] = useState<SelectedFrameState | null>(null);
-  const dragMovedRef = useRef(false);
-  const reportPose = useCallback((pose: CameraPose) => {
-    setCameraPose(pose);
-  }, []);
-  const selectFrame = useCallback((frameData: FrameData, origin: ClickOrigin) => {
-    setSelectedFrame({ frame: frameData, origin });
-  }, []);
+  const stage=useRef<HTMLDivElement>(null);
+  const mapDot=useRef<SVGGElement>(null);
+  const input=useRef<Inputs>({dirs:new Set(),enabled:true,dragged:false});
+  const opener=useRef<HTMLElement|null>(null);
+  const [command,setCommand]=useState<Command>({token:0,work:null});
+  const [active,setActive]=useState<number|null>(null);
+  const [selected,setSelected]=useState<GalleryWork|null>(null);
+  const [indexOpen,setIndexOpen]=useState(false);
+  const [planOpen,setPlanOpen]=useState(false);
+  const [roomId,setRoomId]=useState<AreaId>("entry");
+  const posRef=useRef({x:entry.x,z:entry.z,yaw:entry.yaw,room:"entry" as AreaId});
+  const [lost,setLost]=useState(()=>!supportsWebGL());
+  const [attempt,setAttempt]=useState(0);
+  const [retryFailed,setRetryFailed]=useState(false);
+  const invalidateRef=useRef<(()=>void)|null>(null);
+  const drawPlan=useCallback((x:number,z:number,yaw:number)=>{
+    const area=findGalleryRoom(x,z)?.id??posRef.current.room;
+    if(area!==posRef.current.room)setRoomId(area);
+    posRef.current={x,z,yaw,room:area};
+    mapDot.current?.setAttribute("transform",`translate(${x} ${z}) rotate(${-yaw*180/Math.PI})`);
+  },[]);
+  useLayoutEffect(()=>{
+    if(!planOpen)return;
+    const {x,z,yaw}=posRef.current;
+    mapDot.current?.setAttribute("transform",`translate(${x} ${z}) rotate(${-yaw*180/Math.PI})`);
+  },[planOpen]);
+  const openWork=useCallback((work:GalleryWork)=>{
+    input.current.enabled=false;input.current.dirs.clear();
+    opener.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    setSelected(work);
+  },[]);
+  const closeWork=useCallback(()=>{
+    setSelected(null);input.current.enabled=true;invalidateRef.current?.();
+    requestAnimationFrame(()=>{
+      const focus=opener.current;
+      if(focus&&focus!==document.body&&document.contains(focus)){focus.focus({preventScroll:true});return}
+      stage.current?.focus({preventScroll:true});
+    });
+  },[]);
+  const direct=useCallback((work:GalleryWork|null)=>{
+    input.current.dirs.clear();setCommand(c=>({token:c.token+1,work}));setActive(work?.id??null);
+  },[]);
+  const visit=(area:AreaId)=>{
+    input.current.dirs.clear();setCommand(c=>({token:c.token+1,work:null,area}));
+    setActive(null);setPlanOpen(false);stage.current?.focus({preventScroll:true});
+  };
+  const walk=(delta:number)=>{
+    const i=galleryWorks.findIndex(x=>x.id===active);
+    direct(galleryWorks[i<0?(delta>0?0:galleryWorks.length-1):(i+delta+galleryWorks.length)%galleryWorks.length]);
+  };
+  const markLoss=useCallback(()=>{input.current.dirs.clear();setLost(true)},[]);
+  const retry=()=>{
+    if(!supportsWebGL()){setRetryFailed(true);return}
+    setRetryFailed(false);setLost(false);setAttempt(n=>n+1);setActive(null);setCommand(c=>({token:c.token+1,work:null}));
+  };
+  const toggleDir=(key:string,on:boolean)=>{
+    if(on&&input.current.enabled)input.current.dirs.add(key);
+    else input.current.dirs.delete(key);
+    invalidateRef.current?.();
+  };
 
-  return (
-    <div className="gallery-canvas relative rounded-[2rem]">
-      <div className="pointer-events-none absolute left-5 top-5 z-10 rounded-2xl border border-white/10 bg-black/45 px-4 py-3 text-xs font-semibold tracking-[0.18em] text-[#f0eadc]/85">
-        左键拖动视角 / WASD 移动 / 点击照片放大
+  return <div className="gallery-experience" ref={stage} tabIndex={-1}>
+    {!lost?<CanvasBoundary key={attempt} onError={markLoss} fallback={null}>
+      <Canvas className="gallery-world" dpr={dprRange} gl={rendererConfig} camera={viewportCamera}
+        frameloop="demand" onCreated={({invalidate,gl})=>{
+          invalidateRef.current=invalidate;
+          gl.outputColorSpace=THREE.SRGBColorSpace;
+        }} fallback={<div className="gallery-no-gl"><p>当前浏览器无法开启 3D。</p><button onClick={markLoss}>改为浏览作品</button></div>}>
+        <color attach="background" args={["#777166"]} />
+        <GalleryArchitecture />
+        {wallSigns.map(sign=><WayfindingMark key={sign.room} {...sign} />)}
+        <QualityBudget />
+        <ContextMonitor onLoss={markLoss} />
+        <CameraRig input={input} command={command} drawPlan={drawPlan} />
+        {galleryWorks.map((work,i)=><Artwork key={work.id} work={work} order={i} onOpen={openWork} input={input}/>)}
+      </Canvas>
+    </CanvasBoundary>:<div className="gallery-no-gl gallery-print-mode">
+      <button className="gallery-featured-print" onClick={()=>openWork(featured)} type="button" aria-label="放大暮光下的山峰">
+        {/* eslint-disable-next-line @next/next/no-img-element -- Local pre-optimized high-resolution image. */}
+        <img src={photoSrc(featured.id,"modal")} alt={featured.alt} />
+      </button>
+      <div className="gallery-print-caption"><span aria-live="polite">{retryFailed?"此浏览器无法开启 3D":`静态观展 · ${galleryWorks.length} 件作品`}</span><button type="button" onClick={retry}>重试 3D</button></div>
+    </div>}
+    {!lost&&<div className="gallery-wayfinding">
+      <button type="button" className="gallery-map-trigger" aria-expanded={planOpen} aria-controls="gallery-plan-panel"
+        onClick={()=>{setPlanOpen(x=>!x);setIndexOpen(false)}}>
+        <span className="gallery-map-room-name" aria-live="polite">{galleryRooms.find(r=>r.id===roomId)?.label}</span><span>平面图</span>
+      </button>
+      {planOpen&&<section id="gallery-plan-panel" className="gallery-plan" aria-label="平面导览">
+        <PlanDiagram dot={mapDot} active={roomId} />
+        <div className="gallery-plan-stops">{galleryRooms.filter(r=>r.id in destinations).map(r=>
+          <button key={r.id} type="button" aria-current={r.id===roomId?"location":undefined}
+            onClick={()=>visit(r.id)}>{r.id==="entry"||r.id==="atrium"?"":r.code+" "} {r.label}</button>)}</div>
+      </section>}
+    </div>}
+    {indexOpen&&<section className="gallery-index" aria-label="作品目录">
+      <header><span>作品目录 / {galleryWorks.length}</span><button onClick={()=>setIndexOpen(false)} aria-label="关闭作品目录">×</button></header>
+      <div className="gallery-index-list">
+        {galleryWorks.map((work,i)=><div className="gallery-index-row" key={work.id}>
+          <button type="button" className="gallery-index-work" onClick={()=>openWork(work)}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- Local static WEBP assets, loaded only when the index is opened. */}
+            <img src={photoSrc(work.id)} width="45" height="38" loading="lazy" alt="" />
+            <span><strong>{work.alt}</strong><small>{String(i+1).padStart(2,"0")} / {work.section}</small></span>
+          </button>
+          {!lost&&<button type="button" className="gallery-go" onClick={()=>{direct(work);setIndexOpen(false);stage.current?.focus({preventScroll:true})}} aria-label={`前往第 ${i+1} 件作品`}>前往</button>}
+        </div>)}
       </div>
-      <GalleryCanvas
-        dragMovedRef={dragMovedRef}
-        reportPose={reportPose}
-        selectedFrameId={selectedFrame?.frame.id ?? null}
-        selectFrame={selectFrame}
-        setWebglLost={setWebglLost}
-      />
-      <MiniMap pose={cameraPose} />
-      {webglLost ? (
-        <div className="absolute inset-0 z-40 grid place-items-center bg-black/80 p-6 text-center text-[#f4eddf]">
-          <div className="max-w-md rounded-3xl bg-[#11100c] p-6">
-            <p className="text-sm font-black tracking-[0.28em] text-[#ff5d2a]">WEBGL CONTEXT LOST</p>
-            <p className="mt-4 text-sm leading-7 text-[#f4eddf]/75">
-              浏览器释放了 WebGL 上下文。请刷新页面；如果在开发模式下，请重启 dev server 以清理旧纹理缓存。
-            </p>
-          </div>
-        </div>
-      ) : null}
-      {selectedFrame ? (
-        <PhotoModal
-          frame={selectedFrame.frame}
-          origin={selectedFrame.origin}
-          onClose={() => setSelectedFrame(null)}
-        />
-      ) : null}
+    </section>}
+    <div className="gallery-controls" role="group" aria-label="展览导览">
+      <button type="button" aria-pressed={indexOpen} onClick={()=>{setIndexOpen(x=>!x);setPlanOpen(false)}}>作品目录</button>
+      {!lost&&<>
+        <button type="button" aria-label="前往上一件作品" onClick={()=>walk(-1)}>〈</button>
+        <button type="button" aria-label="前往下一件作品" onClick={()=>walk(1)}>〉</button>
+        <button type="button" onClick={()=>direct(null)}>回入口</button>
+      </>}
     </div>
-  );
+    {!lost&&<>
+      <p className="gallery-hint"><span>WASD 移动 · 拖动环顾 · 点照片看大图</span><span>拖动环顾 · 点照片放大</span></p>
+      <div className="gallery-touch" role="group" aria-label="触屏移动">
+        {entries.map(([key,icon,label])=><button key={key} type="button" aria-label={label} data-direction={key}
+          onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);toggleDir(key,true)}}
+          onPointerUp={()=>toggleDir(key,false)} onLostPointerCapture={()=>toggleDir(key,false)} onPointerCancel={()=>toggleDir(key,false)}>{icon}</button>)}
+      </div>
+    </>}
+    {selected&&<Viewer work={selected} onClose={closeWork} onNavigate={delta=>{
+      const i=galleryWorks.findIndex(x=>x.id===selected.id);
+      setSelected(galleryWorks[(i+delta+galleryWorks.length)%galleryWorks.length]);
+    }}/>}
+  </div>;
 }
