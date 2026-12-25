@@ -195,9 +195,9 @@ function CameraRig({input,command,drawPlan}:{input:SharedInput;command:Command;d
       if(!sliding||sliding.id!==e.pointerId||!input.current.enabled)return;
       if(!input.current.dragged&&Math.hypot(e.clientX-sliding.x,e.clientY-sliding.y)<5)return;
       input.current.dragged=true;interrupt();
-      const direction=e.pointerType==="mouse"?1:-1;
-      pose.current.yaw+=direction*(e.clientX-sliding.lastX)*.0034;
-      pose.current.pitch=clamp(pose.current.pitch-direction*(e.clientY-sliding.lastY)*.0031,-.62,.62);
+      const horizontal=e.pointerType==="mouse"?1:-1;
+      pose.current.yaw+=horizontal*(e.clientX-sliding.lastX)*.0034;
+      pose.current.pitch=clamp(pose.current.pitch+(e.clientY-sliding.lastY)*.0031,-.62,.62);
       sliding.lastX=e.clientX;sliding.lastY=e.clientY;
       canvas.style.cursor="grabbing";invalidate();
     };
@@ -304,7 +304,7 @@ void main(){
 function Artwork({work,order,input,onOpen}:{work:GalleryWork;order:number;input:SharedInput;onOpen:(work:GalleryWork)=>void}){
   const {gl}=useThree();
   const [w,h]=dimensions(work);
-  const margin = work.room==="sunset" ? .041 : work === featured ? .055 : work.aspect > 2 ? .08 : .125;
+  const margin = work.room==="sunset" ? .041 : work === featured ? .055 : work.aspect > 2 ? .08 : Math.min(.125,Math.max(w,h)*.06);
   const width=w+margin*2, height=h+margin*2.22;
   const rail=.035;
   const onPanel = wallFor(work.wall).kind==="screen";
