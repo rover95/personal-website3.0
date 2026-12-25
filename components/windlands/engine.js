@@ -491,7 +491,13 @@ export function mountWindlands(container) {
     'ShiftRight',
   ];
   listen(window, 'keydown', (e) => {
-    if (e.target.closest?.('input,textarea,select,button,a') || !moves.includes(e.code) || panel.photo) return;
+    if (
+      e.target.closest?.('input,textarea,select,button,a') ||
+      !moves.includes(e.code) ||
+      panel.photo ||
+      panel.expanded
+    )
+      return;
     e.preventDefault();
     keys.add(e.code);
     destination = null;
@@ -507,18 +513,22 @@ export function mountWindlands(container) {
   function pointToGround(e) {
     pointer.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
     raycaster.setFromCamera(pointer, camera);
-    if (panel.photo) return;
+    if (panel.photo || panel.expanded) return;
     const hit = raycaster.intersectObjects(
       [...village.targets, terrain, village.bridge, landmarks.altar],
       true,
     )[0];
-    if (!hit) return;
+    if (!hit) {
+      panel.unpin();
+      return;
+    }
     let obj = hit.object;
     while (obj && !obj.userData.place) obj = obj.parent;
     if (obj) {
       panel.visit(obj.userData.place);
       return;
     }
+    panel.unpin();
     const local = world.worldToLocal(hit.point.clone());
     if (walkableGround(local.x, local.z) > 0.32) {
       navigation = routeTo(player.position, local);
@@ -551,34 +561,61 @@ export function mountWindlands(container) {
     homeLook = controls.target.clone();
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let trip = null;
-  function fly(id) {
+  const anchor = new THREE.Vector3();
+  function frameSite(id) {
     const site = places[id];
-    const target = site
-      ? world.localToWorld(new THREE.Vector3(site.x, site.x === 2 ? 2 : ground(site.x, site.z) + 3, site.z))
-      : homeLook.clone();
-    const position = site
-      ? target.clone().add(new THREE.Vector3(id === 'house' ? 336 : -336, 474, 930))
-      : homePosition.clone();
-    const zoom = site
-      ? Math.min(10, (camera.right - camera.left) / Math.max(51, (32 * innerWidth) / innerHeight))
-      : 1;
+    if (!site) return { target: homeLook.clone(), position: homePosition.clone(), zoom: 1 };
+    const floor = id === 'pier' ? 1.1 : ground(site.x, site.z);
+    const zoom = Math.min(10, (camera.right - camera.left) / Math.max(51, (34 * innerWidth) / innerHeight));
+    const offset = new THREE.Vector3(id === 'house' ? 336 : -336, 474, 930);
+    // Frame the roof below the navigation and leave room for a full-size bubble.
+    const verticalScale = Math.hypot(offset.x, offset.z) / offset.length();
+    const clearance = Math.max(
+      0,
+      Math.min(innerHeight * 0.19, innerHeight * 0.5 - (innerHeight < 520 ? 97 : 211)),
+    );
+    const targetHeight = Math.max(
+      site.roof * 0.4,
+      site.roof -
+        (clearance * (camera.top - camera.bottom)) / (innerHeight * zoom * world.scale.y * verticalScale),
+    );
+    const target = world.localToWorld(new THREE.Vector3(site.x, floor + targetHeight, site.z));
+    anchor.set(site.x, floor + site.roof, site.z);
+    world.localToWorld(anchor);
+    return { target, position: target.clone().add(offset), zoom };
+  }
+  const orbit = new THREE.Spherical();
+  const delta = new THREE.Vector3();
+  function fly(id) {
+    const { target, position, zoom } = frameSite(id);
+    // Interpolate the shortest camera arc, even when approaching from the back.
+    const from = new THREE.Spherical().setFromVector3(delta.subVectors(camera.position, controls.target));
+    const to = new THREE.Spherical().setFromVector3(delta.subVectors(position, target));
+    const yaw = to.theta - from.theta;
     trip = {
       start: performance.now(),
       target,
-      position,
       zoom,
-      from: camera.position.clone(),
+      from,
+      to,
+      turn: Math.atan2(Math.sin(yaw), Math.cos(yaw)),
       look: controls.target.clone(),
       initial: camera.zoom,
     };
   }
   function moveCamera(now, dt) {
     if (trip) {
-      const p = Math.min(1, (now - trip.start) / (reduceMotion ? 1 : 1050)),
-        t = p * (2 - p);
-      controls.target.lerpVectors(trip.look, trip.target, t);
-      camera.position.lerpVectors(trip.from, trip.position, t);
+      const p = Math.min(1, (now - trip.start) / (reduceMotion ? 1 : 880)),
+        t = 1 - (1 - p) ** 3 * (1 + 1.2 * p);
       camera.zoom = THREE.MathUtils.lerp(trip.initial, trip.zoom, t);
+      // Couple pan to orthographic zoom, so the selected building travels steadily to centre.
+      controls.target.lerpVectors(trip.look, trip.target, (t * trip.zoom) / camera.zoom);
+      orbit.set(
+        THREE.MathUtils.lerp(trip.from.radius, trip.to.radius, t),
+        THREE.MathUtils.lerp(trip.from.phi, trip.to.phi, t),
+        trip.from.theta + trip.turn * t,
+      );
+      camera.position.setFromSpherical(orbit).add(controls.target);
       camera.updateProjectionMatrix();
       if (p >= 1) trip = null;
     } else if (panel.orbit) {
@@ -608,7 +645,7 @@ export function mountWindlands(container) {
     const start = pointers.get(e.pointerId);
     if (start && !start.moved && !gestureHadMultiple && e.type === 'pointerup' && e.button === 0) {
       pointToGround(e);
-      if (!panel.photo && e.pointerType === 'touch') {
+      if (!panel.photo && !panel.pinned && e.pointerType === 'touch') {
         const now = performance.now();
         if (now - lastTap < 300) jump();
         lastTap = now;
@@ -621,7 +658,7 @@ export function mountWindlands(container) {
   listen(canvas, 'pointercancel', endPointer);
   listen(canvas, 'dblclick', (e) => {
     e.preventDefault();
-    if (!panel.photo) jump();
+    if (!panel.photo && !panel.pinned) jump();
   });
   listen(canvas, 'contextmenu', (e) => e.preventDefault());
   listen(window, 'blur', () => {
@@ -630,6 +667,8 @@ export function mountWindlands(container) {
   });
   const forward = new THREE.Vector3(),
     right = new THREE.Vector3();
+  let panel,
+    resized = false;
   function resize() {
     const aspect = innerWidth / innerHeight;
     const portrait = aspect < 0.85;
@@ -648,6 +687,16 @@ export function mountWindlands(container) {
     camera.top = height / 2;
     camera.bottom = -height / 2;
     camera.updateProjectionMatrix();
+    resized = true;
+    if (panel?.pinned) {
+      const frame = frameSite(panel.pinned);
+      controls.target.copy(frame.target);
+      camera.position.copy(frame.position);
+      camera.zoom = frame.zoom;
+      trip = null;
+      controls.update();
+      camera.updateProjectionMatrix();
+    }
     renderer.setSize(innerWidth, innerHeight);
     renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 700 ? 1.55 : 1.8));
   }
@@ -684,12 +733,18 @@ export function mountWindlands(container) {
   const weather = createWeather({ world, scene, sun, hemisphere, oceanMaterial, rand });
   let activeSeason = -1,
     defocus = 0;
-  const panel = createPanel({
+  const projected = new THREE.Vector3();
+  panel = createPanel({
     container,
     listen,
     fly,
     camera,
     plant: valley.garden,
+    lock(locked) {
+      controls.enabled = !locked;
+      clearInput();
+      lastFrame = performance.now();
+    },
     shoot: () => lens.capture(defocus),
     adjust(active, hide, exposure, blur) {
       if (active) {
@@ -707,7 +762,8 @@ export function mountWindlands(container) {
     if (stopped) return;
     frameId = requestAnimationFrame(animate);
     const now = performance.now();
-    if (document.hidden) return;
+    if (document.hidden || (panel.covered && !resized)) return;
+    resized = false;
     const dt = Math.min((now - lastFrame) / 1000, 0.04);
     lastFrame = now;
     elapsed += dt;
@@ -784,6 +840,11 @@ export function mountWindlands(container) {
       g.scale.setScalar(2.3);
       wings[0].rotation.z = Math.sin(elapsed * 4 + phase) * 0.35;
       wings[1].rotation.z = -wings[0].rotation.z;
+    }
+    if (panel.pinned && !trip) {
+      camera.updateMatrixWorld();
+      projected.copy(anchor).project(camera);
+      panel.position(((projected.x + 1) * innerWidth) / 2, ((1 - projected.y) * innerHeight) / 2);
     }
     panel.syncZoom();
     lens.render(defocus);

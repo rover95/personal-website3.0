@@ -2,19 +2,29 @@ import * as THREE from 'three';
 import { ground, bridgeHeight } from './terrain.js';
 
 export const places = {
-  house: { name: '山野小屋', x: -32, z: 6, action: '关于我', url: '/about' },
-  gallery: { name: '海边影廊', x: 45, z: 24, action: '走进摄影展', url: '/photography' },
-  observatory: { name: '山顶观星台', x: 20, z: -23, action: '看星空' },
-  studio: { name: '松林工作室', x: 43, z: 1, action: '浏览项目', url: '/projects' },
+  house: { roof: 9.9, label: '关于我', name: '山野小屋', x: -32, z: 6, action: '关于我', url: '/about' },
+  gallery: {
+    roof: 7.95,
+    label: '摄影展',
+    name: '海边影廊',
+    x: 45,
+    z: 24,
+    action: '走进摄影展',
+    url: '/photography',
+  },
+  observatory: { roof: 11.65, label: '观星台', name: '山顶观星台', x: 20, z: -23, action: '看星空' },
+  studio: { roof: 10, label: '项目集', name: '松林工作室', x: 43, z: 1, action: '浏览项目', url: '/projects' },
   mail: {
+    roof: 3.1,
+    label: '去留言',
     name: '山路信箱',
     x: -15.6,
     z: 12.95,
     action: '在 GitHub 留言 ↗',
     url: 'https://github.com/rover95/personal-website3.0/issues/new',
   },
-  peak: { name: '风之石环', x: -20, z: -14, action: '开始专注' },
-  pier: { name: '帆船码头', x: 2, z: 48, action: '回到首页', url: '/' },
+  peak: { roof: 6.35, label: '去专注', name: '风之石环', x: -20, z: -14, action: '开始专注' },
+  pier: { roof: 10, label: '回首页', name: '帆船码头', x: 2, z: 48, action: '回到首页', url: '/' },
 };
 
 // Bake the little architectural details into one coloured mesh per building.

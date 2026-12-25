@@ -1,3 +1,4 @@
+import { createPortal } from './portal.js';
 import { places } from './village.js';
 import { pad, hhmm, seasons, skies, islandTime, ambience } from './weather.js';
 
@@ -28,7 +29,7 @@ function saved() {
 const duration = 25 * 60 * 1000;
 const elapsedText = (ms) => pad(ms / 60000) + ':' + pad((ms / 1000) % 60);
 
-export function createPanel({ container, listen, fly, camera, shoot, adjust, plant }) {
+export function createPanel({ container, listen, fly, camera, shoot, adjust, plant, lock }) {
   const ui = document.createElement('div');
   ui.className = 'island-ui';
   ui.innerHTML = `
@@ -56,15 +57,6 @@ export function createPanel({ container, listen, fly, camera, shoot, adjust, pla
         .join('')}</div>
       <p>选择一处停留，也可以直接点岛上的建筑。</p>
     </section>
-    <section class="wl-glass wl-pop" data-pane="site" hidden>
-      ${heading('')}
-      <div class="wl-row"><button data-tool="map">其他地点</button><a class="wl-primary" data-link></a><button class="wl-primary" data-action></button></div>
-    </section>
-    <section class="wl-glass wl-pop" data-pane="stars" hidden>
-      ${heading('山顶观星台')}
-      <figure><img src="/photography/in-the-distance/25.webp" alt="银河拱桥" loading="lazy"><figcaption>银河拱桥</figcaption></figure>
-      <div class="wl-row"><button data-next>下一张</button><a href="/photography">走进摄影展 ↗</a></div>
-    </section>
     <section class="wl-glass wl-pop" data-pane="focus" hidden>
       ${heading('岛上专注')}
       <label>计时方式<select data-mode><option value="0">25 分钟</option><option value="1">正计时</option></select></label>
@@ -86,7 +78,7 @@ export function createPanel({ container, listen, fly, camera, shoot, adjust, pla
     </section>
     <section class="wl-glass wl-pop" data-pane="help" hidden>
       ${heading('风起之岛')}
-      <p>点路面散步，点建筑探访。按住 Shift 奔跑，空格或双击跳跃。方向键和 WASD 也能走。</p>
+      <p>点路面散步，点建筑靠近，再点屋顶的气泡进入。按住 Shift 奔跑，空格或双击跳跃。方向键和 WASD 也能走。</p>
       <p>左键平移，右键旋转，滚轮缩放。触屏单指转动，双指平移或缩放。</p>
       <p>C 打开相机，H 隐藏或显示界面，Esc 返回。点时钟可以调时间、天气和季节。</p>
       <button data-quiet>隐藏界面</button>
@@ -117,8 +109,7 @@ export function createPanel({ container, listen, fly, camera, shoot, adjust, pla
     hidden = false,
     manual = null,
     local,
-    toastTimer,
-    star = 0;
+    toastTimer;
   let started = null,
     held = 0,
     committed = saved(),
@@ -212,6 +203,7 @@ export function createPanel({ container, listen, fly, camera, shoot, adjust, pla
     photoControls();
   }
   function open(name) {
+    portal.unpin();
     pane = name;
     if (pane === 'photo') zoom.value = String(camera.zoom);
     if (name === 'photo' || !name) container.querySelector('canvas').focus({ preventScroll: true });
@@ -225,48 +217,27 @@ export function createPanel({ container, listen, fly, camera, shoot, adjust, pla
     reveal(false);
     tick();
   }
+  const portal = createPortal({
+    ui,
+    listen,
+    lock,
+    focusPanel: get('[data-pane=focus]'),
+    onFocus(active) {
+      pane = active ? 'focus' : '';
+      tick();
+    },
+  });
   function visit(id) {
-    const site = places[id],
-      box = get('[data-pane=site]');
+    open('');
+    portal.select(id);
     fly(id);
-    box.querySelector('h2').textContent = site.name;
-    const link = field('link'),
-      action = field('action');
-    link.hidden = !site.url;
-    action.hidden = !!site.url;
-    if (site.url) {
-      link.href = site.url;
-      link.target = id === 'mail' ? '_blank' : '_self';
-      link.rel = 'noopener';
-      link.textContent = site.action;
-    } else {
-      action.textContent = site.action;
-      action.dataset.destination = id;
-    }
-    open('site');
   }
   function setTime(value) {
     manual = value;
     tick();
   }
-  bind('action', (e) => {
-    if (e.currentTarget.dataset.destination === 'peak') open('focus');
-    else {
-      setTime(22 * 60);
-      open('stars');
-    }
-  });
-  bind('next', () => {
-    const stars = [
-      ['25', '银河拱桥'],
-      ['09', '树下的银河'],
-      ['01', '星下的路'],
-    ];
-    star = (star + 1) % stars.length;
-    get('figure img').src = '/photography/in-the-distance/' + stars[star][0] + '.webp';
-    get('figure img').alt = get('figcaption').textContent = stars[star][1];
-  });
   listen(ui, 'click', (e) => {
+    if (portal.expanded) return;
     const button = e.target.closest('button');
     if (!button) return;
     const { tool, place } = button.dataset;
@@ -350,7 +321,7 @@ export function createPanel({ container, listen, fly, camera, shoot, adjust, pla
   };
   bind('save', save);
   listen(window, 'keydown', (e) => {
-    if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (portal.expanded || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.code === 'Escape') {
       if (hidden) reveal(false);
       else open('');
@@ -378,6 +349,17 @@ export function createPanel({ container, listen, fly, camera, shoot, adjust, pla
   const timer = setInterval(tick, 500);
   return {
     visit,
+    unpin: portal.unpin,
+    position: portal.position,
+    get pinned() {
+      return portal.pinned;
+    },
+    get expanded() {
+      return portal.expanded;
+    },
+    get covered() {
+      return portal.covered;
+    },
     get phase() {
       return local.phase;
     },
@@ -388,7 +370,7 @@ export function createPanel({ container, listen, fly, camera, shoot, adjust, pla
       return Number(field('sky').value);
     },
     get orbit() {
-      return pane !== 'photo' && started !== null && field('orbit').checked;
+      return (!portal.pinned || portal.expanded) && pane !== 'photo' && started !== null && field('orbit').checked;
     },
     get photo() {
       return pane === 'photo';
@@ -398,6 +380,7 @@ export function createPanel({ container, listen, fly, camera, shoot, adjust, pla
     },
     dispose() {
       flush();
+      portal.dispose();
       noise.stop();
       clearInterval(timer);
       clearTimeout(toastTimer);
