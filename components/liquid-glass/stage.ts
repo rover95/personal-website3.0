@@ -1,4 +1,4 @@
-import { advance, contact, dragTo, duration, keepInView, launch, shapes, touching, type Pair } from "./bubbles";
+import { advance, dragTo, keepInView, launch, shapes, touching, type Pair } from "./bubbles";
 import { createCanvasGlass } from "./canvas";
 import type { GlassRenderer, Lens } from "./optics";
 import { createWebGPU } from "./webgpu";
@@ -23,6 +23,10 @@ export function mountGlass(stage: HTMLDivElement, dialog: HTMLDialogElement) {
   let anchor = { x: 0, y: 0 };
   let phase: Phase = "drifting";
   let progress = 0;
+  let mergeStart = 0;
+  let mergeDuration = 0;
+  let splitEnd = 0;
+  const splitDuration = 880;
   const grabs = new Map<number, Grab>();
 
   function setPhase(next: Phase) {
@@ -49,7 +53,9 @@ export function mountGlass(stage: HTMLDivElement, dialog: HTMLDialogElement) {
     anchor = index === undefined
       ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
       : { x: pair[index].x, y: pair[index].y };
-    progress = index === undefined ? contact : 0;
+    mergeStart = performance.now();
+    mergeDuration = index === undefined ? 400 : 560;
+    progress = 0;
     setPhase("merging");
     dialog.showModal();
     dialog.focus({ preventScroll: true });
@@ -73,6 +79,8 @@ export function mountGlass(stage: HTMLDivElement, dialog: HTMLDialogElement) {
         bubble.vy = Math.sin(angle) * speed;
       });
     }
+    // Match the current shape even when a close interrupts the merge.
+    splitEnd = performance.now() + Math.sqrt(progress) * splitDuration;
     setPhase("splitting");
     requestFrame();
   }
@@ -90,10 +98,11 @@ export function mountGlass(stage: HTMLDivElement, dialog: HTMLDialogElement) {
         });
         if (touching(pair)) merge();
       } else if (phase === "merging") {
-        progress = motion.matches ? 1 : Math.min(1, progress + elapsed / duration);
+        // Slow canvas frames should not extend the wait for the navigation.
+        progress = motion.matches ? 1 : Math.min(1, (performance.now() - mergeStart) / mergeDuration);
         if (progress === 1) setPhase("open");
       } else if (phase === "splitting") {
-        progress = motion.matches ? 0 : Math.max(0, progress - elapsed / duration);
+        progress = motion.matches ? 0 : Math.max(0, (splitEnd - performance.now()) / splitDuration) ** 2;
         if (progress === 0) setPhase("drifting");
       }
 

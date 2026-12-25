@@ -117,7 +117,7 @@
 }
 
 .liquid-index[open][data-ready] .liquid-index-list li {
-  animation: liquid-index-name .2s calc(var(--liquid-item) * .025s) cubic-bezier(.18,.7,.24,1) both;
+  animation: liquid-index-name .16s calc(var(--liquid-item) * .016s) cubic-bezier(.18,.7,.24,1) both;
 }
 
 @keyframes liquid-index-name {

@@ -8,10 +8,7 @@ const random = (min: number, max: number) => min + Math.random() * (max - min);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-function smooth(t: number, start: number, end: number) {
-  const x = clamp((t - start) / (end - start), 0, 1);
-  return x * x * (3 - 2 * x);
-}
+const easeOut = (t: number) => 1 - (1 - clamp(t, 0, 1)) ** 2;
 
 function circle(centre: Point, radius: number): Lens {
   return { x: centre.x, y: centre.y, halfWidth: radius, halfHeight: radius, radius };
@@ -95,25 +92,23 @@ export function dragTo(pair: Pair, index: number, x: number, y: number, width: n
   return false;
 }
 
-// The first part of the timeline covers the empty space between the two
-// surfaces. A natural collision starts at contact. Splitting plays in reverse.
-export const contact = 0.34;
-export const duration = 880;
-
 export function shapes(pair: Pair, anchor: Point, panel: Lens, progress: number): Lens[] {
   const [a, b] = pair;
   if (progress <= 0) return [circle(a, a.radius), circle(b, b.radius)];
   if (progress >= 1) return [panel];
 
-  const separation = Math.hypot(a.x - b.x, a.y - b.y);
-  const touching = Math.min(1, (a.radius + b.radius) / Math.max(1, separation));
-  const approach = smooth(progress, 0, contact);
-  const join = smooth(progress, contact, 0.7);
-  const pull = 1 - mix(1, touching, approach) * (1 - join);
-  const expand = smooth(progress, 0.55, 1);
+  // One decelerating motion through contact. The gap in radii determines
+  // when the surfaces meet, including a drag that starts already touching.
+  const span = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y) / (a.radius + b.radius));
+  const converge = 0.68;
+  const pull = easeOut(progress / converge);
+  const join = Math.max(0, 1 - (1 - pull) * span);
+  const contact = converge * (1 - 1 / Math.sqrt(span));
+  const unfold = (progress - contact) / (1 - contact);
+  const expand = easeOut((unfold - 0.18) / 0.82);
   const combined = Math.hypot(a.radius, b.radius);
   const radius = mix(a.radius, combined, join);
-  const move = smooth(progress, 0.48, 1);
+  const move = easeOut(progress);
   const centre = {
     x: mix(anchor.x, panel.x, move),
     y: mix(anchor.y, panel.y, move),
