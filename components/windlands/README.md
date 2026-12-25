@@ -1,15 +1,17 @@
-# Windlands island
+# 风起之岛
 
-Migrated from `/Users/rovelastren/data/code/game/games/windlands` into the website's `/windlands` route and the “岛屿” navigation tab.
+网站的 `/windlands` 页面使用 Three.js 在浏览器中生成山野溪谷。入口 `IslandScene.tsx` 延迟加载 `engine.js`，离开页面时释放动画、控件、声音、材质与 WebGL 上下文。
 
-`IslandScene.tsx` lazily loads the browser-only `engine.js`. The page uses the website's Three.js dependency and has no dependency on the original Vite server, build output or filesystem path.
+## 漫游
 
-- `engine.js`: scene assembly, water shader, input and animation; `mountWindlands(host)` returns cleanup.
-- `terrain.js`: angular terrain, natural switchback road, roadbed and navigation.
-- `daylight.js`: 120-second day cycle and direction-only sky.
-- `dog.js`: wandering companion.
-- `landmarks.js`: summit altar, crystals and fireflies.
+- 选择一处建筑或打开「漫游」切换视角。木屋、工作室、影廊和码头连接到网站的不同页面。观星台展示已有摄影作品，信箱打开公开的 GitHub 留言入口，石环可以开始专注。
+- 左键平移，右键旋转，滚轮缩放。触屏单指旋转，双指移动和缩放。点击路面行走，WASD 或方向键移动，Shift 跑动，空格或双击跳跃。
+- 默认采用本机时间和夏日植被。日照按北半球中纬度季节模拟，不请求定位。点时钟可以预览其他时间、天气和季节，再点「跟随本机」恢复实时时间。
+- C 进入相机，H 收起界面，Esc 返回。拍照只导出三维画面，使用当前画幅，长边最多 3840 像素，总像素限制约 850 万。
+- 25 分钟倒计时和正计时支持暂停。累计时长保存在当前浏览器的 `windlands.focus.v1` 中，每累计 25 分钟在木屋旁开一朵花，花圃最多展示 32 朵。关页时保留已计时长，结束本次计时。自然声由 Web Audio 在用户选择后合成。
 
-Left-drag to pan, right-drag to orbit, scroll or pinch to zoom, click terrain to walk, use WASD/arrows to move, Space to jump and Shift to run. Touch uses one finger to orbit and two fingers to zoom/rotate. A 16-second opening camera circles the island once and approaches the traveler outside the summit altar; pointer, wheel or movement input cancels it immediately. Grass and treetops share a directional wind animation. The scene contains no interface overlays; the website navigation stays available.
+## 实现与校验
 
-Leaving the page cancels animation, removes global listeners, disposes orbit controls, geometry, materials, textures and the WebGL context. Low-angle water reflection and highlights are reduced to retain the water's base color.
+- `terrain.js` 共享地形、步道、溪床与跨桥高度，按道路图寻路。`valley.js`、`village.js`、`landmarks.js`、`dog.js` 和 `wildlife.js` 构建景物与动物。
+- `weather.js` 计算本机时间对应的日照相位、天气、自然声。`daylight.js` 控制海面、太阳和月光。`panel.js` 驱动工具栏。`lens.js` 用正交深度缓冲实现景深。
+- 使用 Node 20.19 或更高版本，运行 `node --test components/windlands/island.test.mjs` 检查日照、溪流和路径。运行 `npm run build:static` 生成静态站。

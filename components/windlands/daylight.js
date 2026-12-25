@@ -16,20 +16,20 @@ export function createDayNight({ THREE, renderer, scene, camera, sun, moon, hemi
     daySky: new THREE.Color(0xb9dce9),
     nightSky: new THREE.Color(0x101c3a),
     dawnSky: new THREE.Color(0xf2a77f),
-    duskSky: new THREE.Color(0xe68178),
-    dayDeep: new THREE.Color(0x147792),
-    nightDeep: new THREE.Color(0x06162c),
-    dawnDeep: new THREE.Color(0x8b625e),
-    dayShallow: new THREE.Color(0x61c7bc),
+    duskSky: new THREE.Color(0xf88447),
+    dayDeep: new THREE.Color(0x005574),
+    nightDeep: new THREE.Color(0x0c2041),
+    dawnDeep: new THREE.Color(0x994465),
+    dayShallow: new THREE.Color(0x16b8b3),
     nightShallow: new THREE.Color(0x153f59),
-    dawnShallow: new THREE.Color(0xe5a77d),
+    dawnShallow: new THREE.Color(0xffb764),
     dayHemi: new THREE.Color(0xcceeff),
-    nightHemi: new THREE.Color(0x6684b8),
-    dawnHemi: new THREE.Color(0xf2b88e),
+    nightHemi: new THREE.Color(0x88a8dc),
+    dawnHemi: new THREE.Color(0xffca91),
     dayGround: new THREE.Color(0x537b54),
-    nightGround: new THREE.Color(0x253549),
-    sunLight: new THREE.Color(0xfff2d6),
-    dawnLight: new THREE.Color(0xffad75),
+    nightGround: new THREE.Color(0x41557a),
+    sunLight: new THREE.Color(0xffedbd),
+    dawnLight: new THREE.Color(0xff9646),
     moonLight: new THREE.Color(0x8eb6ff),
     sunDisc: new THREE.Color(0xffe4ad),
     moonDisc: new THREE.Color(0xe1ecff),
@@ -148,26 +148,26 @@ export function createDayNight({ THREE, renderer, scene, camera, sun, moon, hemi
     const phase = getPhase(elapsed, overridePhase);
     const angle = phase * Math.PI * 2;
     const elevation = Math.sin(angle);
-    const daylight = smoothstep(-0.2, 0.34, elevation);
+    const daylight = smoothstep(-0.28, 0.24, elevation);
     const nightFactor = 1 - daylight;
     const twilight = 1 - smoothstep(0.025, 0.48, Math.abs(elevation));
 
     // The light sources keep their distant world-space directions for scene
     // lighting and ocean reflections; visible discs are shaded by sky rays.
-    scratch.sunDirection.set(-Math.cos(angle), elevation, 0.58).normalize();
-    scratch.moonDirection.copy(scratch.sunDirection).multiplyScalar(-1);
+    scratch.sunDirection.set(-Math.cos(angle)-.32, Math.max(.32,elevation), 0.44).normalize();
+    scratch.moonDirection.set(.64,Math.max(-elevation,.24),.4).normalize();
     sun.position.copy(scratch.sunDirection).multiplyScalar(260);
-    sun.intensity = 0.035 + 2.15 * smoothstep(-0.16, 0.38, elevation);
+    sun.intensity = 0.035 + 2.79 * smoothstep(-0.28, 0.19, elevation);
     scratch.sun.copy(colors.sunLight).lerp(colors.dawnLight, twilight * 0.82);
     sun.color.copy(scratch.sun);
 
     moon.position.copy(scratch.moonDirection).multiplyScalar(220);
-    moon.intensity = 0.025 + 0.68 * nightFactor;
+    moon.intensity = 0.035 + 1.15 * nightFactor;
     moon.color.copy(colors.moonLight);
 
-    hemisphere.color.copy(colors.nightHemi).lerp(colors.dayHemi, daylight).lerp(colors.dawnHemi, twilight * 0.43);
+    hemisphere.color.copy(colors.nightHemi).lerp(colors.dayHemi, daylight).lerp(colors.dawnHemi, twilight * 0.68);
     hemisphere.groundColor.copy(colors.nightGround).lerp(colors.dayGround, daylight);
-    hemisphere.intensity = 0.64 + daylight * 0.95 + twilight * 0.13;
+    hemisphere.intensity = 1.23 + daylight * 0.06 + twilight * 0.65;
 
     const sunOpacity = smoothstep(-0.12, 0.08, elevation) * (0.78 + daylight * 0.22);
     const moonOpacity = smoothstep(0.04, 0.32, -elevation) * 0.9;
@@ -187,8 +187,8 @@ export function createDayNight({ THREE, renderer, scene, camera, sun, moon, hemi
     skyUniforms.twilight.value = twilight;
     skyUniforms.daylight.value = daylight;
 
-    scratch.deep.copy(colors.nightDeep).lerp(colors.dayDeep, daylight).lerp(colors.dawnDeep, twilight * 0.5);
-    scratch.shallow.copy(colors.nightShallow).lerp(colors.dayShallow, daylight).lerp(colors.dawnShallow, twilight * 0.43);
+    scratch.deep.copy(colors.nightDeep).lerp(colors.dayDeep, daylight).lerp(colors.dawnDeep, twilight * 0.72);
+    scratch.shallow.copy(colors.nightShallow).lerp(colors.dayShallow, daylight).lerp(colors.dawnShallow, twilight * 0.62);
     uniforms.daylight.value = 0.16 + daylight * 0.84;
     uniforms.deep.value.copy(scratch.deep);
     uniforms.shallow.value.copy(scratch.shallow);

@@ -1,7 +1,7 @@
 /** A small, wandering companion built in island-local coordinates. */
-export function createDog({ THREE, world, ground, obstacles, random }) {
+export function createDog({ THREE, world, ground, canWalk, obstacles, random }) {
   const group = new THREE.Group();
-  group.scale.setScalar(1.3);
+  group.scale.setScalar(1.86);
   world.add(group);
 
   const fur = new THREE.MeshToonMaterial({ color: 0xc98a55 });
@@ -71,7 +71,7 @@ export function createDog({ THREE, world, ground, obstacles, random }) {
   group.add(shadow);
 
   const rand = (a, b) => random(a, b);
-  const preferredStart = { x: 2, z: 10 };
+  const preferredStart = { x: -.7, z: 28.5 };
   const startSlope = (x, z) => Math.hypot(ground(x + .3, z) - ground(x - .3, z), ground(x, z + .3) - ground(x, z - .3)) / .6;
   function clearStart(x, z) {
     if (!Number.isFinite(ground(x, z)) || ground(x, z) < .42 || startSlope(x, z) > .82) return false;
@@ -110,7 +110,7 @@ export function createDog({ THREE, world, ground, obstacles, random }) {
     if (!Number.isFinite(height) || height < .42) return false;
     const fromHeight = ground(fromX, fromZ);
     // Keep paws on walkable inclines and avoid sharp terrain edges.
-    if (checkSlope && Math.abs(height - fromHeight) > safeHeight) return false;
+    if (checkSlope && (Math.abs(height - fromHeight) > safeHeight || !canWalk(fromX,fromZ,x,z))) return false;
     for (const obstacle of obstacles) {
       const radius = obstacle.r ?? obstacle.radius ?? .5;
       if (Math.hypot(x - obstacle.x, z - obstacle.z) < radius + .42) return false;
@@ -119,7 +119,7 @@ export function createDog({ THREE, world, ground, obstacles, random }) {
   }
 
   function pickTarget(playerPosition) {
-    const follow = playerPosition && rand(0, 1) < .22;
+    const follow = playerPosition && rand(0, 1) < .8;
     if (follow) {
       for (let i = 0; i < 12; i++) {
         const angle = rand(0, Math.PI * 2);
@@ -137,7 +137,7 @@ export function createDog({ THREE, world, ground, obstacles, random }) {
     }
     for (let i = 0; i < 28; i++) {
       const angle = rand(-Math.PI, Math.PI);
-      const distance = rand(4.5, 15);
+      const distance = rand(1.5, 3.5);
       const x = state.x + Math.cos(angle) * distance;
       const z = state.z + Math.sin(angle) * distance;
       if (safePoint(x, z, state.x, state.z, false)) {
@@ -180,11 +180,28 @@ export function createDog({ THREE, world, ground, obstacles, random }) {
     return null;
   }
 
+  // Keep a short trail so turns and the bridge are followed in order.
+  const trail=[];
   function update(dt, elapsed, playerPosition) {
     const step = Math.min(Math.max(dt, 0), .05);
     targetTimer -= step;
     if (targetTimer <= 0 || (state.mode !== 'rest' && Math.hypot(state.targetX - state.x, state.targetZ - state.z) < .9)) {
       pickTarget(playerPosition);
+    }
+    if(playerPosition){
+      const last=trail.at(-1);
+      if(!last||Math.hypot(last.x-playerPosition.x,last.z-playerPosition.z)>.8){
+        trail.push({x:playerPosition.x,z:playerPosition.z});
+        if(trail.length>80)trail.shift();
+      }
+      const distance=Math.hypot(playerPosition.x-state.x,playerPosition.z-state.z);
+      if(distance>4){
+        while(trail.length>1&&Math.hypot(trail[0].x-state.x,trail[0].z-state.z)<1.4)trail.shift();
+        state.targetX=trail[0].x;state.targetZ=trail[0].z;
+        state.mode='player';
+      }else if(distance<2){
+        trail.length=0;
+      }
     }
     const previousX = state.x, previousZ = state.z;
 
@@ -199,7 +216,7 @@ export function createDog({ THREE, world, ground, obstacles, random }) {
       } else {
         const turn = Math.atan2(Math.sin(heading - state.heading), Math.cos(heading - state.heading));
         state.heading += turn * Math.min(1, step * 4.4);
-        const speed = state.mode === 'player' ? 3.1 : 2.3;
+        const speed = state.mode === 'player' ? (trail.length>7?7.8:5.4) : 2.3;
         const nx = state.x + Math.sin(state.heading) * speed * step;
         const nz = state.z + Math.cos(state.heading) * speed * step;
         if (safePoint(nx, nz)) {

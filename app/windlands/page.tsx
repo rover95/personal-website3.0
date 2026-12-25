@@ -3,7 +3,7 @@ import IslandScene from "@/components/windlands/IslandScene";
 
 export const metadata: Metadata = {
   title: "风起之岛 · WINDLANDS",
-  description: "在昼夜流转的卡通山岛中漫步，沿自然山路探索海湾、松林与山顶巨石祭坛。",
+  description: "在随本地时间流转的山野溪谷里散步、拍照和专注，沿着溪流与山路探访木屋、影廊和观星台。",
 };
 
 export default function WindlandsPage() {

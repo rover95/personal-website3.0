@@ -1,107 +1,214 @@
 import * as THREE from 'three';
-const smooth=(a,b,x)=>{const t=THREE.MathUtils.clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
-export function radius(x, z) {
-  const a = Math.atan2(z / 46, x / 58);
-  return Math.hypot(x / 58, z / 46) / (1 + .075 * Math.sin(a * 3 + .6) + .045 * Math.cos(a * 5 - .3));
-}
-// Hand-shaped ledges with angular outlines, rather than nested round hills.
-const ledges=[
-  {height:5.2,edge:1.7,points:[[-47,3],[-43,-12],[-28,-31],[-8,-30],[13,-21],[25,-5],[17,11],[-4,18],[-23,14],[-39,15]]},
-  {height:8,edge:1.5,points:[[-36,-9],[-31,-25],[-17,-30],[-2,-23],[8,-11],[2,2],[-12,8],[-25,4],[-34,-1]]},
-  {height:10.6,edge:1.3,points:[[-30,-22],[-20,-27],[-10,-22],[-7,-13],[-13,-6],[-25,-7],[-33,-14]]},
-  {height:4.4,edge:1.6,points:[[11,23],[30,27],[43,16],[35,4],[19,7],[8,16]]},
-];
-function signedDistance(x,z,polygon){
-  let inside=false,min=Infinity;
-  for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
-    const [ax,az]=polygon[j],[bx,bz]=polygon[i],dx=bx-ax,dz=bz-az;
-    const t=THREE.MathUtils.clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz),0,1);
-    const px=x-ax-t*dx,pz=z-az-t*dz;min=Math.min(min,px*px+pz*pz);
-    if((az>z)!==(bz>z)&&x<(bx-ax)*(z-az)/(bz-az)+ax)inside=!inside;
-  }
-  return Math.sqrt(min)*(inside?1:-1);
-}
-export function baseGround(x,z){
-  const land=1-smooth(.71,1.08,radius(x,z));
-  const rolling=.42*Math.sin(x*.11+.5)*Math.cos(z*.09)+.18*Math.sin(z*.23+x*.08);
-  let h=-2.4+land*(6+rolling);
-  const fracture=.32*Math.sin(x*.67+z*.19)+.23*Math.sin(z*.83-x*.21);
-  for(const ledge of ledges){
-    const d=signedDistance(x,z,ledge.points)+fracture;
-    h+=land*ledge.height*smooth(-ledge.edge,ledge.edge,d);
-  }
-  // Short, slanted rocky ridges break the summit silhouette without raising it.
-  h+=land*2.2*Math.max(0,1-Math.abs((x+22)*.23+(z+18)*.12))*Math.exp(-((x+22)**2+(z+18)**2)/130);
-  h-=9*Math.exp(-((x-35)**2/135+(z-22)**2/105));
-  h-=6*Math.exp(-((x-52)**2/170+(z-22)**2/85));
-  return THREE.MathUtils.lerp(h,32,1-smooth(4.4,6.3,Math.hypot(x+20,z+14)));
-}
 
-// An actual graded roadbed: the mesh, terrain and navigation share these samples.
-const controls=[
-  [5,27],[-4,25],[-13,20],[-10,14],[3,12],[13,7],[9,2],[-3,2],[-13,5],
-  [-22,0],[-14,-5],[-4,-8],[-5,-14],[-13,-18],[-25,-21],[-31,-15],
-  [-28,-7],[-24,-6],[-20,-8.8],
-].map(([x,z])=>new THREE.Vector3(x,0,z));
-const curve=new THREE.CatmullRomCurve3(controls,false,'centripetal');
-export const mountainRoad=curve.getSpacedPoints(300);
-const distances=[0];
-for(let i=1;i<mountainRoad.length;i++)distances.push(distances[i-1]+mountainRoad[i].distanceTo(mountainRoad[i-1]));
-export const roadLength=distances.at(-1);
-const startHeight=baseGround(mountainRoad[0].x,mountainRoad[0].z);
-for(let i=0;i<mountainRoad.length;i++){const u=distances[i]/roadLength;mountainRoad[i].y=THREE.MathUtils.lerp(startHeight,32,u)+.45*Math.sin(u*Math.PI*2)-.25*Math.sin(u*Math.PI*4);}
-// The last flat approach enters the south-facing gap in the summit stone circle.
-mountainRoad.push(new THREE.Vector3(-20,32,-14));
-export const roadHalfWidth=1.15;
-const grid=new Map(),cell=6,reach=5;
-const segments=[];
-for(let i=0;i<mountainRoad.length-1;i++){
-  const a=mountainRoad[i],b=mountainRoad[i+1],dx=b.x-a.x,dz=b.z-a.z;
-  const segment={a,b,dx,dz,lengthSquared:dx*dx+dz*dz,index:i};segments.push(segment);
-  for(let x=Math.floor((Math.min(a.x,b.x)-reach)/cell);x<=Math.floor((Math.max(a.x,b.x)+reach)/cell);x++){
-    for(let z=Math.floor((Math.min(a.z,b.z)-reach)/cell);z<=Math.floor((Math.max(a.z,b.z)+reach)/cell);z++){
-      const key=`${x},${z}`;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(segment);
+const { lerp, clamp } = THREE.MathUtils;
+const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
+export const roadHalfWidth = 1.04;
+
+// Coordinates are [east, elevation, south]. Shared endpoints form junctions.
+// The bridge runs level with both banks and arches independently of the riverbed.
+const landing = [2, 1.1, 41],
+  fork = [-4, 4, 29],
+  post = [-18, 9, 12],
+  ridge = [-6, 21, -10];
+const west = [7, 4, 24],
+  east = [19, 4, 24],
+  wood = [34, 9, 8],
+  hill = [20, 21, -17];
+const routes = [
+  [landing, [1, 2.5, 36], fork],
+  [fork, [-13, 5, 26], [-23, 6, 21], [-20, 8, 16], post],
+  [post, [-25, 9, 13], [-31, 9, 11]],
+  [post, [-10, 11, 9], [-5, 12, 5], [-10, 14, 2.6], [-19, 15.5, 1.5], [-22, 16.7, -0.7], [-19, 18, -3.2], ridge],
+  [
+    ridge,
+    [-5, 24, -16],
+    [-10, 28, -20],
+    [-15, 31, -18],
+    [-15, 32, -14],
+    [-16, 32, -11.6],
+    [-18.35, 32, -13.05],
+    [-20, 32, -14],
+  ],
+  [ridge, [1, 21, -15], [9, 21, -18], hill],
+  [fork, [2, 4, 28], west],
+  [west, east],
+  [east, [26, 5, 17], wood],
+  [wood, [41, 9, 6]],
+  [wood, [33, 12, 0], [31, 15, -9], [28, 19, -16], hill],
+  [east, [25, 5, 27], [34, 6, 31], [41, 7, 31], [44, 7, 29]],
+];
+
+export const paths = [];
+const segments = [],
+  cells = new Map(),
+  nodes = new Map();
+function node(point) {
+  const key = point.toArray().join('/');
+  if (!nodes.has(key)) nodes.set(key, { point, edges: [] });
+  return nodes.get(key);
+}
+const cellId = (x, z) => Math.floor(x / 5) * 1000 + Math.floor(z / 5);
+for (const route of routes) {
+  const curve = new THREE.CatmullRomCurve3(route.map((p) => new THREE.Vector3(...p)));
+  const path = curve.getSpacedPoints(Math.ceil(curve.getLength()));
+  path[path.length - 1].set(...route.at(-1));
+  if (route[0] !== west) paths.push(path);
+  for (let i = 1; i < path.length; i++) {
+    const a = node(path[i - 1]),
+      b = node(path[i]),
+      length = a.point.distanceTo(b.point);
+    const dx = b.point.x - a.point.x,
+      dz = b.point.z - a.point.z;
+    const segment = { a, b, dx, dz, denom: dx * dx + dz * dz };
+    segments.push(segment);
+    a.edges.push({ to: b, length });
+    b.edges.push({ to: a, length });
+    for (let x = Math.floor((a.point.x - 6) / 5); x <= Math.floor((a.point.x + 6) / 5); x++) {
+      for (let z = Math.floor((a.point.z - 6) / 5); z <= Math.floor((a.point.z + 6) / 5); z++) {
+        const id = x * 1000 + z;
+        if (!cells.has(id)) cells.set(id, []);
+        cells.get(id).push(segment);
+      }
     }
   }
 }
-function nearestOnSegments(x,z,candidates){
-  let bestSquared=Infinity,bestSegment=null,bestT=0,bestX=0,bestZ=0;
-  for(const s of candidates){
-    const t=THREE.MathUtils.clamp(((x-s.a.x)*s.dx+(z-s.a.z)*s.dz)/(s.lengthSquared||1),0,1);
-    const px=s.a.x+s.dx*t,pz=s.a.z+s.dz*t,dx=x-px,dz=z-pz,d=dx*dx+dz*dz;
-    if(d<bestSquared){bestSquared=d;bestSegment=s;bestT=t;bestX=px;bestZ=pz;}
+
+function nearest(x, z, global = false) {
+  let distance = Infinity,
+    height = 0,
+    junction;
+  for (const s of global ? segments : cells.get(cellId(x, z)) || []) {
+    const a = s.a.point,
+      b = s.b.point;
+    const t = clamp(((x - a.x) * s.dx + (z - a.z) * s.dz) / s.denom, 0, 1);
+    const d = (x - a.x - t * s.dx) ** 2 + (z - a.z - t * s.dz) ** 2;
+    if (d < distance) {
+      distance = d;
+      height = lerp(a.y, b.y, t);
+      junction = t < 0.5 ? s.a : s.b;
+    }
   }
-  return bestSegment?{distance:Math.sqrt(bestSquared),height:THREE.MathUtils.lerp(bestSegment.a.y,bestSegment.b.y,bestT),index:bestSegment.index,t:bestT,x:bestX,z:bestZ}:{distance:Infinity,height:0,index:0,t:0,x:0,z:0};
+  return { distance: Math.sqrt(distance), height, junction };
 }
-export function nearestRoad(x,z,global=false){return nearestOnSegments(x,z,global?segments:grid.get(`${Math.floor(x/cell)},${Math.floor(z/cell)}`)||[]);}
-export function roadDistance(x,z){return nearestRoad(x,z).distance;}
-export function ground(x,z){
-  const base=baseGround(x,z),road=nearestRoad(x,z);
-  if(road.distance>=3.4)return base;
-  const blend=1-smooth(1.45,3.4,road.distance);
-  return THREE.MathUtils.lerp(base,road.height,blend);
+export function roadDistance(x, z) {
+  return nearest(x, z).distance;
 }
-export function terrainSlope(x,z){return Math.hypot(ground(x+.25,z)-ground(x-.25,z),ground(x,z+.25)-ground(x,z-.25))/.5;}
-export function walkingHeight(x,z){
-  const h=ground(x,z),d=Math.hypot(x+20,z+14);
-  return h+(d<.88?1.26:d<1.55?1.14:d<2.78?.96:d<3.4?.71:d<3.8?.42:0);
+
+// Time-independent grading keeps the mesh, vegetation, dog and walking surface in sync.
+export function creek(z) {
+  const t = clamp(z / 24, 0, 1);
+  const x = 10 + 3 * smooth(4, 22, z) - 2.2 * Math.sin(2 * Math.PI * t) - 3 * Math.sin(Math.max(0, z - 24) * 0.19);
+  const width = 2.15 + 3.8 * (1 - smooth(0, 11, Math.abs(z - 5))) + 0.65 * Math.sin(z * 0.32);
+  const y = 6.6 - 3.95 * smooth(4, 23, z) - 2.7 * smooth(23, 51, z);
+  return { x, y, width };
 }
-export function canWalk(fromX,fromZ,x,z,airborne=false,feetHeight=0){
-  const target=walkingHeight(x,z);if(target<.32)return false;
-  const floor=walkingHeight(fromX,fromZ),distance=Math.hypot(x-fromX,z-fromZ);
-  if(distance<1e-6)return true;
-  if(airborne)return target<=feetHeight+.16;
-  if(Math.hypot(x+20,z+14)<4.05&&Math.abs(target-floor)<.46)return true;
-  const grade=(target-floor)/distance;
-  return grade<=.72&&grade>=-.95;
+export const bridgeHeight = (x) => 4 + 0.94 * Math.sin(Math.PI * clamp((x - 7) / 12, 0, 1));
+export const onBridge = (x, z) => x > 7 && x < 19 && Math.abs(z - 24) < 1.45;
+export const onPier = (x, z) => Math.abs(x - 2) < 1.7 && z >= 41 && z < 51.5;
+
+const terraces = [
+  // centre, radii, elevation, feather
+  [-18, -8, 37, 25, 10, 0.36],
+  [-36, 4, 19, 17, 9, 0.4],
+  [-53, -15, 17, 13, 12, 0.36],
+  [-13, -12, 22, 16, 16, 0.24],
+  [-15, -17, 20, 13, 21, 0.29],
+  [-20, -16, 15, 11.5, 32, 0.27],
+  [10, -18, 24, 16, 20.5, 0.36],
+  [20, -22, 12, 11, 21, 0.28],
+  [48, -24, 13, 10, 13, 0.38],
+  [40, -4, 23, 16, 9, 0.37],
+  [46, 23, 16, 13, 7, 0.3],
+  [-40, 27, 13, 9, 6, 0.34],
+];
+export const sites = [
+  [-32, 6, 9, 7],
+  [43, 1, 9, 7.5],
+  [45, 24, 7, 7.6],
+  [20, -23, 21, 6],
+  [-20, -14, 32, 5.8],
+];
+export function ground(x, z) {
+  const a = Math.atan2(z / 53, x / 76);
+  const r =
+    Math.hypot(x / 76, z / 53) /
+    (1 + 0.061 * Math.sin(5 * a + 1) + 0.035 * Math.sin(9 * a - 0.2) + 0.02 * Math.cos(14 * a));
+  const bay = 1 - smooth(0, 32, Math.abs(x + 12));
+  const shore = (1 - r) * 52 - 18 * bay * smooth(10, 36, z);
+  if (shore < -5) return Math.max(-14, shore * 0.58);
+  const wave = Math.sin(x * 0.32 + z * 0.18) + Math.cos(x * 0.12 - z * 0.42) + 0.36 * Math.sin(x * 1.31 + z * 0.7);
+  let y = 4.6 + wave * 0.6 + Math.sin(z * 0.23 - x * 0.19);
+  for (const [cx, cz, rx, rz, h, edge] of terraces) {
+    if (Math.abs(x - cx) > rx * 1.5 || Math.abs(z - cz) > rz * 1.5) continue;
+    const d = Math.hypot((x - cx) / rx, (z - cz) / rz) + wave * 0.049;
+    y = Math.max(y, (h + 0.32 * wave) * (1 - smooth(1 - edge, 1 + edge * 0.35, d)));
+  }
+  const cliff = smooth(0.02, 0.44, Math.cos(a * 6) + 0.45 * Math.sin(a * 3)) * smooth(15, 37, Math.abs(x));
+  y = lerp(shore * 0.38, y, smooth(0, 12 - cliff * 9, shore));
+  for (const [cx, cz, h, size] of sites) {
+    if (Math.abs(x - cx) < size + 5 && Math.abs(z - cz) < size + 5)
+      y = lerp(h, y, smooth(size, size + 4, Math.hypot(x - cx, z - cz)));
+  }
+  const road = nearest(x, z);
+  if (road.distance < 4.5) y = lerp(road.height, y, smooth(1.35, road.height > 24 ? 3.5 : 4.5, road.distance));
+  if (z > -4 && z < 60 && x > -5 && x < 28) {
+    const stream = creek(z),
+      offset = Math.abs(x - stream.x) - stream.width;
+    const bank = stream.y - 1.4 + 1.4 * smooth(-1.5, 0.05, offset) + Math.max(0, offset) * 0.78;
+    const weight = smooth(-3.4, -0.7, z) * (1 - smooth(54, 60, z));
+    const eroded = lerp(bank, Math.max(y, stream.y + 0.3), smooth(0.5, 3.6, offset));
+    y = lerp(y, eroded, weight * (1 - smooth(3.7, 5, offset)));
+  }
+  return y;
 }
-export function routeTo(start,end){
-  const a=nearestRoad(start.x,start.z,true),b=nearestRoad(end.x,end.z,true);
-  if(a.distance<.5&&b.distance<.5&&Math.abs(a.index-b.index)<4)return [end.clone()];
-  if(ground(end.x,end.z)<6&&ground(start.x,start.z)<6)return [end.clone()];
-  const route=[new THREE.Vector3(a.x,a.height,a.z)];
-  const step=a.index<b.index?1:-1;
-  for(let i=a.index;i!==b.index;i+=step)route.push(mountainRoad[i].clone());
-  route.push(new THREE.Vector3(b.x,b.height,b.z),end.clone());
-  return route;
+export function terrainSlope(x, z) {
+  return Math.hypot(ground(x + 0.25, z) - ground(x - 0.25, z), ground(x, z + 0.25) - ground(x, z - 0.25)) / 0.5;
+}
+export function walkingHeight(x, z) {
+  if (onPier(x, z)) return 1.1;
+  if (onBridge(x, z)) return bridgeHeight(x);
+  const h = ground(x, z),
+    d = Math.hypot(x + 20, z + 14);
+  return h + (d < 0.88 ? 1.26 : d < 1.55 ? 1.14 : d < 2.78 ? 0.96 : d < 3.4 ? 0.71 : d < 3.8 ? 0.42 : 0);
+}
+export function canWalk(fromX, fromZ, x, z, airborne = false, feetHeight = 0) {
+  const target = walkingHeight(x, z);
+  if (target < 0.32) return false;
+  if (z > -0.7 && z < 56 && !onBridge(x, z)) {
+    const s = creek(z);
+    if (Math.abs(x - s.x) < s.width) return false;
+  }
+  const floor = walkingHeight(fromX, fromZ),
+    distance = Math.hypot(x - fromX, z - fromZ);
+  if (distance < 1e-6) return true;
+  if (airborne) return target <= feetHeight + 0.16;
+  if (Math.hypot(x + 20, z + 14) < 4.05 && Math.abs(target - floor) < 0.46) return true;
+  if (roadDistance(x, z) < 1.12 && Math.abs(target - floor) < 0.4) return true;
+  return Math.abs(target - floor) < distance * 0.92;
+}
+
+// Dijkstra on the actual path samples, including the bridge and both mountain approaches.
+export function routeTo(start, end) {
+  if (Math.hypot(start.x - end.x, start.z - end.z) < 5) return [end];
+  const first = nearest(start.x, start.z, true).junction,
+    last = nearest(end.x, end.z, true).junction;
+  const open = new Set([first]),
+    cost = new Map([[first, 0]]),
+    prev = new Map();
+  while (open.size) {
+    let best;
+    for (const n of open) if (!best || cost.get(n) < cost.get(best)) best = n;
+    if (best === last) break;
+    open.delete(best);
+    for (const { to, length } of best.edges) {
+      const sum = cost.get(best) + length;
+      if (sum >= (cost.get(to) ?? Infinity)) continue;
+      cost.set(to, sum);
+      prev.set(to, best);
+      open.add(to);
+    }
+  }
+  const path = [end];
+  for (let n = last; n; n = prev.get(n)) path.push(n.point);
+  return path.reverse();
 }

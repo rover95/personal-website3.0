@@ -125,9 +125,9 @@ export function createLandmarks({ THREE, world, ground, mesh, mat, palette, obst
   // Three modest crystal clearings use the supplied height function so their
   // bases sit on the terrain and stay out of the surrounding water.
   const crystalSites = [
-    { x: 22, z: -15, seed: 2 },
+    { x: 4, z: -25, seed: 2 },
     { x: -38, z: 15, seed: 1 },
-    { x: 8, z: 34, seed: 3 },
+    { x: -36, z: -9, seed: 3 },
   ];
   crystalSites.forEach((site, siteIndex) => {
     const baseY = ground(site.x, site.z);
@@ -225,5 +225,6 @@ export function createLandmarks({ THREE, world, ground, mesh, mat, palette, obst
     fireflyGeometry.attributes.position.needsUpdate = true;
   }
 
-  return { update, summitPosition: summit };
+  altar.userData.place='peak';
+  return { update, altar, summitPosition: summit };
 }

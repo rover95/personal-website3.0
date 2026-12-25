@@ -1,5 +1,7 @@
 "use client";
 
+import "./island.css";
+
 import { useEffect, useRef, useState } from "react";
 
 export default function IslandScene() {
