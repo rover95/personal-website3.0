@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { Group, Matrix4, Mesh, Vector3 } from 'three';
+import { createDash } from './dash.js';
+import { createDog } from './dog.js';
+import { pickActor } from './picking.js';
+import { createTraveler } from './traveler.js';
+import { createWildlife } from './wildlife.js';
 import { creek, walkingHeight, bridgeHeight, canWalk, routeTo, paths, ground } from './terrain.js';
 import { createValley } from './valley.js';
 import { islandTime, hhmm } from './weather.js';
@@ -82,4 +88,85 @@ test('walking or running from the fork reaches each trail end and the pier', () 
       assert.ok(Math.hypot(end.x - x, end.z - z) < 0.3);
     }
   }
+});
+
+test('a tap sends the traveler along a safe path, and manual input can stop it', () => {
+  const obstacles = [{ x: -4, z: 26, r: 1.4 }];
+  for (const [x, z] of [
+    [-4, 29],
+    [13, 24],
+    [2, 46],
+    [-20, -14],
+  ]) {
+    const position = { x, z };
+    const dash = createDash(position, obstacles, 11.5, 8.3, 0.25);
+    dash.start(Math.PI);
+    for (let frame = 0; frame < 120 && dash.active; frame++) {
+      const old = { ...position };
+      dash.step(1 / 60);
+      assert.ok(canWalk(old.x, old.z, position.x, position.z));
+      assert.ok(Math.hypot(position.x + 4, position.z - 26) >= 1.65);
+    }
+    assert.ok(Math.hypot(position.x - x, position.z - z) > 4);
+    assert.equal(dash.active, false);
+    dash.start(0);
+    dash.stop();
+    assert.equal(dash.step(0.04), 0);
+  }
+});
+
+test('a dog, both deer and all rabbits flee independently and settle on the terrain', () => {
+  const world = new Group();
+  const player = new Vector3(-4, 4, 29);
+  const dog = createDog({
+    THREE,
+    world,
+    obstacles: [],
+    ground: walkingHeight,
+    canWalk,
+    random: (a, b) => (a + b) / 2,
+  });
+  const actors = [dog, ...createWildlife(world, [])];
+  for (const actor of actors) {
+    const { position } = actor.group;
+    const start = position.clone();
+    actor.flee(Math.PI);
+    for (let frame = 1; frame <= 100; frame++) {
+      const { x, z } = position;
+      actor.update(1 / 60, frame / 60, player);
+      assert.ok(canWalk(x, z, position.x, position.z));
+      assert.equal(position.y, walkingHeight(position.x, position.z));
+    }
+    assert.ok(start.distanceTo(position) > 5);
+    const end = position.clone();
+    actor.update(0.04, 1.71, player);
+    assert.ok(end.equals(position));
+    actor.flee(0);
+    actor.update(0.04, 1.75, player);
+    assert.ok(end.distanceTo(position) > 0.1);
+  }
+});
+
+test('picking follows the scaled island, ignores hidden models and respects occlusion', () => {
+  const world = new Group();
+  world.scale.set(1.5, 1.33, 1.5);
+  const traveler = createTraveler(world);
+  const actor = { group: traveler.group, height: 4.25, radius: 1.22 };
+  const camera = new THREE.OrthographicCamera(-128, 128, 76, -76, 0.1, 9000);
+  const ray = new THREE.Raycaster();
+  camera.position.set(0, 550, 900);
+  camera.lookAt(0, 10, 0);
+  camera.updateMatrixWorld();
+  traveler.group.position.set(-4, 4, 29);
+  world.updateMatrixWorld();
+  const pick = (x, y, occluder = Infinity) => {
+    ray.setFromCamera({ x: x / 720 - 1, y: 1 - y / 430 }, camera);
+    return pickActor([actor], camera, ray, { clientX: x, clientY: y, pointerType: 'touch' }, occluder, 1440, 860);
+  };
+  assert.equal(pick(686, 565).actor, actor);
+  assert.equal(pick(672, 565).actor, actor);
+  assert.equal(pick(714, 570), null);
+  assert.equal(pick(686, 565, 100), null);
+  actor.group.visible = false;
+  assert.equal(pick(686, 565), null);
 });

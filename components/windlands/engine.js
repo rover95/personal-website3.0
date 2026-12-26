@@ -3,6 +3,9 @@ import { createLens } from './lens.js';
 import { createPanel } from './panel.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createTraveler } from './traveler.js';
+import { createDash, turnTowards } from './dash.js';
+import { pickActor } from './picking.js';
 import { createDog } from './dog.js';
 import { createLandmarks } from './landmarks.js';
 import { createDayNight } from './daylight.js';
@@ -41,7 +44,7 @@ export function mountWindlands(container) {
   canvas.tabIndex = 0;
   canvas.setAttribute(
     'aria-label',
-    '小岛风景，左键拖动平移，右键拖动旋转，滚轮或双指缩放，点击道路移动，双击跳跃',
+    '小岛风景，左键拖动平移，右键拖动旋转，滚轮或双指缩放，点击道路移动，点小男孩或小动物让他们跑开，双击跳跃',
   );
   container.appendChild(canvas);
   Object.assign(canvas.style, {
@@ -261,7 +264,7 @@ export function mountWindlands(container) {
   const obstacles = [];
   const village = createVillage({ world, mesh, obstacles });
   const valley = createValley({ world, mesh, rand, obstacles, time });
-  const wildlife = createWildlife(world);
+  const wildlife = createWildlife(world, obstacles);
   const windUniform = time;
   const grassGeo = new THREE.BufferGeometry();
   const grassVerts = [];
@@ -397,65 +400,29 @@ export function mountWindlands(container) {
       wings.push(wing);
     }
     world.add(g);
-    birds.push({ g, wings, phase: i * 1.4 });
+    const bird = {
+      group: g,
+      height: 0,
+      radius: 1.35,
+      wings,
+      phase: i * 1.4,
+      lift: 0,
+      burst: 0,
+      flap: i * 1.4,
+      flee() {
+        bird.burst = 1;
+      },
+    };
+    birds.push(bird);
   }
-  // A tiny traveler: blue tunic, warm scarf, boots, backpack and a wooden sword.
-  const player = new THREE.Group();
-  player.scale.setScalar(1.72);
-  world.add(player);
-  const body = new THREE.Group();
-  player.add(body);
-  const tunic = mat(0x518e9d),
-    skin = mat(0xe9c29a),
-    hair = mat(0x9c7940),
-    boots = mat(0x574d39),
-    cloth = mat(0xc6c49b),
-    scarfMat = mat(0xd5a15b);
-  mesh(new THREE.CylinderGeometry(0.25, 0.37, 0.65, 7), tunic, 0, 1.12, 0, body);
-  mesh(new THREE.CylinderGeometry(0.37, 0.28, 0.3, 7), tunic, 0, 0.73, 0, body);
-  mesh(new THREE.CylinderGeometry(0.27, 0.28, 0.08, 8), boots, 0, 0.9, 0, body);
-  mesh(new THREE.SphereGeometry(0.26, 12, 10), skin, 0, 1.7, 0, body);
-  const hairCap = mesh(
-    new THREE.SphereGeometry(0.28, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.65),
-    hair,
-    0,
-    1.78,
-    0,
-    body,
-  );
-  hairCap.rotation.x = -0.12;
-  mesh(new THREE.BoxGeometry(0.36, 0.21, 0.16), hair, 0, 1.78, -0.17, body);
-  mesh(new THREE.TorusGeometry(0.2, 0.07, 5, 10), scarfMat, 0, 1.48, 0, body).rotation.x = Math.PI / 2;
-  const scarf = mesh(new THREE.BoxGeometry(0.16, 0.48, 0.05), scarfMat, -0.2, 1.25, -0.28, body);
-  scarf.rotation.z = -0.25;
-  mesh(new THREE.BoxGeometry(0.39, 0.44, 0.22), cloth, 0, 1.12, -0.29, body);
-  const sword = mesh(new THREE.BoxGeometry(0.06, 1.1, 0.06), palette.trunk, 0.27, 1.2, -0.35, body);
-  sword.rotation.z = -0.35;
-  const arms = [],
-    legs = [];
-  for (const side of [-1, 1]) {
-    const arm = new THREE.Group();
-    arm.position.set(side * 0.33, 1.36, 0);
-    body.add(arm);
-    mesh(new THREE.CylinderGeometry(0.09, 0.075, 0.42, 6), tunic, 0, -0.18, 0, arm);
-    mesh(new THREE.SphereGeometry(0.083, 7, 6), skin, 0, -0.42, 0, arm);
-    arms.push(arm);
-    const leg = new THREE.Group();
-    leg.position.set(side * 0.16, 0.67, 0);
-    body.add(leg);
-    mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.43, 6), cloth, 0, -0.18, 0, leg);
-    mesh(new THREE.BoxGeometry(0.17, 0.23, 0.28), boots, 0, -0.4, 0.045, leg);
-    legs.push(leg);
-  }
-
-  mesh(new THREE.CylinderGeometry(0.55, 0.56, 0.072, 16), mat(0xf7cc76), 0, 1.94, 0, body);
-  mesh(new THREE.CylinderGeometry(0.27, 0.37, 0.26, 16), mat(0xedb459), 0, 2.06, 0, body);
-  mesh(new THREE.CylinderGeometry(0.36, 0.37, 0.067, 16), boots, 0, 2, 0, body);
+  const traveler = createTraveler(world);
+  const player = traveler.group;
+  const dash = createDash(player.position, obstacles, 11.5, 8.3, 0.25);
   player.position.set(-4, 4, 29);
-  player.rotation.y = 1.3;
+  player.rotation.y = 0.29;
   const dog = createDog({ THREE, world, ground: walkableGround, canWalk, obstacles, random: rand });
   const shadow = mesh(
-    new THREE.CircleGeometry(0.69, 24),
+    new THREE.CircleGeometry(0.73, 24),
     new THREE.MeshBasicMaterial({ color: 0x345b49, transparent: true, opacity: 0.18, depthWrite: false }),
   );
   shadow.rotation.x = -Math.PI / 2;
@@ -463,7 +430,6 @@ export function mountWindlands(container) {
   const keys = new Set();
   let vy = 0,
     airborne = false,
-    walk = 0,
     elapsed = 0,
     lastFrame = performance.now();
   let destination = null,
@@ -471,6 +437,21 @@ export function mountWindlands(container) {
   const direction = new THREE.Vector3(),
     raycaster = new THREE.Raycaster(),
     pointer = new THREE.Vector2();
+  const actors = [
+    {
+      group: player,
+      height: 4.25,
+      radius: 1.22,
+      flee(away) {
+        destination = null;
+        navigation = [];
+        dash.start(away);
+      },
+    },
+    dog,
+    ...wildlife,
+    ...birds,
+  ];
   function jump() {
     if (!airborne) {
       vy = 7.6;
@@ -500,6 +481,7 @@ export function mountWindlands(container) {
       return;
     e.preventDefault();
     keys.add(e.code);
+    dash.stop();
     destination = null;
     navigation = [];
     if (e.code === 'Space' && !e.repeat) jump();
@@ -510,14 +492,23 @@ export function mountWindlands(container) {
   }
   listen(window, 'blur', clearInput);
   listen(document, 'visibilitychange', clearInput);
-  function pointToGround(e) {
+  function aim(e) {
     pointer.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
     raycaster.setFromCamera(pointer, camera);
+  }
+  function pointToGround(e) {
+    aim(e);
     if (panel.photo || panel.expanded) return;
     const hit = raycaster.intersectObjects(
       [...village.targets, terrain, village.bridge, landmarks.altar],
       true,
     )[0];
+    const picked = pickActor(actors, camera, raycaster, e, hit?.distance ?? Infinity, innerWidth, innerHeight);
+    if (picked) {
+      picked.actor.flee(picked.away);
+      canvas.style.cursor = '';
+      return true;
+    }
     if (!hit) {
       panel.unpin();
       return;
@@ -531,6 +522,7 @@ export function mountWindlands(container) {
     panel.unpin();
     const local = world.worldToLocal(hit.point.clone());
     if (walkableGround(local.x, local.z) > 0.32) {
+      dash.stop();
       navigation = routeTo(player.position, local);
       destination = navigation.shift() || null;
     }
@@ -637,15 +629,23 @@ export function mountWindlands(container) {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: false });
     if (pointers.size > 1) gestureHadMultiple = true;
   });
+  let actorTapTime = -Infinity;
   listen(canvas, 'pointermove', (e) => {
+    if (e.pointerType === 'mouse' && !pointers.size && !panel.photo && !panel.expanded) {
+      aim(e);
+      const picked = pickActor(actors, camera, raycaster, e, Infinity, innerWidth, innerHeight);
+      canvas.style.cursor = picked ? 'pointer' : '';
+    } else canvas.style.cursor = '';
     const start = pointers.get(e.pointerId);
     if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) start.moved = true;
   });
   function endPointer(e) {
     const start = pointers.get(e.pointerId);
     if (start && !start.moved && !gestureHadMultiple && e.type === 'pointerup' && e.button === 0) {
-      pointToGround(e);
-      if (!panel.photo && !panel.pinned && e.pointerType === 'touch') {
+      if (pointToGround(e)) {
+        actorTapTime = performance.now();
+        lastTap = -Infinity;
+      } else if (!panel.photo && !panel.pinned && !panel.expanded && e.pointerType === 'touch') {
         const now = performance.now();
         if (now - lastTap < 300) jump();
         lastTap = now;
@@ -658,7 +658,7 @@ export function mountWindlands(container) {
   listen(canvas, 'pointercancel', endPointer);
   listen(canvas, 'dblclick', (e) => {
     e.preventDefault();
-    if (!panel.photo && !panel.pinned) jump();
+    if (!panel.photo && !panel.pinned && !panel.expanded && performance.now() - actorTapTime > 500) jump();
   });
   listen(canvas, 'contextmenu', (e) => e.preventDefault());
   listen(window, 'blur', () => {
@@ -749,6 +749,7 @@ export function mountWindlands(container) {
     adjust(active, hide, exposure, blur) {
       if (active) {
         keys.clear();
+        dash.stop();
         navigation = [];
         destination = null;
         trip = null;
@@ -783,8 +784,11 @@ export function mountWindlands(container) {
       if (destination) direction.set(destination.x - player.position.x, 0, destination.z - player.position.z);
     }
     const moving = direction.lengthSq() > 0.001;
-    let advanced = false;
-    if (moving) {
+    let pace = 0;
+    if (dash.active) {
+      pace = dash.step(dt);
+      turnTowards(player, dash.heading, dt, 20);
+    } else if (moving) {
       direction.normalize();
       const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 7.2 : 4.2;
       const nx = player.position.x + direction.x * speed * dt,
@@ -793,16 +797,12 @@ export function mountWindlands(container) {
       if (!blocked && canWalk(player.position.x, player.position.z, nx, nz, airborne, player.position.y)) {
         player.position.x = nx;
         player.position.z = nz;
-        walk += dt * speed * 2.5;
-        advanced = true;
+        pace = speed;
       } else if (destination) {
         destination = null;
         navigation = [];
       }
-      const angle = Math.atan2(direction.x, direction.z);
-      player.rotation.y +=
-        Math.atan2(Math.sin(angle - player.rotation.y), Math.cos(angle - player.rotation.y)) *
-        Math.min(dt * 14, 1);
+      turnTowards(player, Math.atan2(direction.x, direction.z), dt);
     }
     const floor = walkableGround(player.position.x, player.position.z);
     if (airborne) {
@@ -814,13 +814,7 @@ export function mountWindlands(container) {
         vy = 0;
       }
     } else player.position.y = floor;
-    const swing = advanced ? Math.sin(walk) * 0.65 : Math.sin(elapsed * 2) * 0.025;
-    legs[0].rotation.x = airborne ? -0.45 : swing;
-    legs[1].rotation.x = airborne ? 0.4 : -swing;
-    arms[0].rotation.x = airborne ? -1.1 : -swing * 0.7;
-    arms[1].rotation.x = airborne ? -1.1 : swing * 0.7;
-    body.position.y = !airborne && advanced ? Math.abs(Math.sin(walk)) * 0.07 : 0;
-    scarf.rotation.x = Math.sin(elapsed * 6) * 0.12 + (moving ? 0.4 : 0);
+    traveler.update(dt, elapsed, pace, airborne);
     shadow.position.set(player.position.x, floor + 0.035, player.position.z);
     shadow.material.opacity = 0.18 / (1 + Math.max(0, player.position.y - floor) * 0.4);
 
@@ -828,17 +822,22 @@ export function mountWindlands(container) {
     dog.update(dt, elapsed, player.position);
     updateDayNight();
     village.update(elapsed, nightFactor);
-    wildlife(elapsed);
+    for (const animal of wildlife) animal.update(dt, elapsed);
     valley.update(elapsed);
     for (const { g, x, z } of clouds) {
       g.position.x = x + Math.sin(elapsed * 0.043 + z) * 7;
     }
-    for (const { g, wings, phase } of birds) {
-      const a = elapsed * 0.14 + phase;
-      g.position.set(Math.cos(a) * 48, 8 + Math.sin(a * 2) * 2, Math.sin(a) * 12 + 52);
-      g.rotation.y = -a;
+    for (const bird of birds) {
+      const { group: g, wings } = bird;
+      bird.burst = Math.max(0, bird.burst - dt * 0.65);
+      bird.lift += (bird.burst - bird.lift) * (1 - Math.exp(-dt * 4));
+      bird.phase += dt * (0.14 + bird.burst * 0.72);
+      bird.flap += dt * (4 + bird.burst * 12);
+      const a = bird.phase;
+      g.position.set(Math.cos(a) * 48, 8 + Math.sin(a * 2) * 2 + bird.lift * 11, Math.sin(a) * 12 + 52);
+      g.rotation.y = Math.atan2(-48 * Math.sin(a), 12 * Math.cos(a));
       g.scale.setScalar(2.3);
-      wings[0].rotation.z = Math.sin(elapsed * 4 + phase) * 0.35;
+      wings[0].rotation.z = Math.sin(bird.flap) * (0.35 + bird.burst * 0.42);
       wings[1].rotation.z = -wings[0].rotation.z;
     }
     if (panel.pinned && !trip) {

@@ -78,7 +78,8 @@ export function createPanel({ container, listen, fly, camera, shoot, adjust, pla
     </section>
     <section class="wl-glass wl-pop" data-pane="help" hidden>
       ${heading('风起之岛')}
-      <p>点路面散步，点建筑靠近，再点屋顶的气泡进入。按住 Shift 奔跑，空格或双击跳跃。方向键和 WASD 也能走。</p>
+      <p>点小男孩或小动物，他们就会跑开。点路面散步，点建筑靠近，再点屋顶的气泡进入。</p>
+      <p>方向键或 WASD 移动，按住 Shift 奔跑，空格或双击跳跃。</p>
       <p>左键平移，右键旋转，滚轮缩放。触屏单指转动，双指平移或缩放。</p>
       <p>C 打开相机，H 隐藏或显示界面，Esc 返回。点时钟可以调时间、天气和季节。</p>
       <button data-quiet>隐藏界面</button>
