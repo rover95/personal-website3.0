@@ -2,6 +2,21 @@ import * as THREE from 'three';
 import { ground, creek, paths, sites, terrainSlope, roadDistance } from './terrain.js';
 import { builder } from './village.js';
 
+const fallHeight = 14.97;
+const fallRun = 10.15;
+const gravity = 9.81;
+
+// The mesh and its white streaks share the same streamlines. Vertical displacement
+// is quadratic in elapsed flight time, while downstream speed stays constant.
+function cascade(t, u) {
+  const bend = Math.sin(t * 3);
+  return [
+    9.4 + 1.56 * bend + (u - 0.5) * (4.94 - 1.68 * bend),
+    21.25 - fallHeight * t * t + 0.09 * Math.cos(u * 27),
+    -9.8 + fallRun * t + 0.24 * Math.sin(u * 46),
+  ];
+}
+
 export function clearLand(x, z) {
   if (sites.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 6.6)) return false;
   if (x > 2 && x < 19 && z > -15 && z < 56) {
@@ -109,28 +124,19 @@ export function createValley({ world, rand, obstacles, mesh, time }) {
   upper.scale.set(4.93, 3.78, 1);
   upper.castShadow = false;
   const fallMat = new THREE.MeshPhongMaterial({ color: 0x72c6e3, emissive: 0x17465a, side: THREE.DoubleSide });
-  const cascade = (t) => [9.4 + 1.56 * Math.sin(t * 3), 21.25 - 14.97 * t * t, -9.8 + 10.15 * t];
-  ribbon(
-    42,
-    14,
-    (t, u) => {
-      const [x, y, z] = cascade(t);
-      return [
-        x + (u - 0.5) * (4.94 - 1.68 * Math.sin(t * 3)),
-        y + 0.09 * Math.cos(u * 27),
-        z + 0.24 * Math.sin(u * 46),
-      ];
-    },
-    fallMat,
-  );
+  ribbon(42, 14, cascade, fallMat);
+  const fallSeconds = Math.sqrt((2 * fallHeight * world.scale.y) / gravity);
   const foam = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1, 0),
     new THREE.MeshLambertMaterial({ color: 0xf1ffff, emissive: 0x356171 }),
     116,
   );
+  foam.name = 'waterfall-foam';
   foam.frustumCulled = false;
   world.add(foam);
   const dummy = new THREE.Object3D();
+  const along = new THREE.Vector3(0, 0, 1);
+  const tangent = new THREE.Vector3();
   const spray = Array.from({ length: foam.count }, () => [rand(), rand(-2.32, 2.32), rand(0, Math.PI * 2)]);
 
   // Reuse a handful of geometries for the entire forest and meadow.
@@ -361,20 +367,27 @@ export function createValley({ world, rand, obstacles, mesh, time }) {
     },
     update(t) {
       spray.forEach(([p, w, a], i) => {
-        const k = (p + t * (i < 50 ? 0.85 : 1.24)) % 1;
         if (i < 50) {
-          const [x, y, z] = cascade(k);
-          dummy.position.set(x + w * 0.82, y + 0.15, z + 0.31 + 0.24 * Math.sin((w / 4.64 + 0.5) * 46));
-          dummy.rotation.set(Math.atan2(2.95 * k, 1), 0, 0);
-          dummy.scale.set(0.071, 0.072, 0.31 + 0.82 * k);
+          const k = (p + t / fallSeconds) % 1;
+          const u = 0.5 + w / 5;
+          const [x, y, z] = cascade(k, u);
+          dummy.position.set(x, y + 0.11, z + 0.13);
+          tangent.set((1.56 - 1.68 * (u - 0.5)) * 3 * Math.cos(3 * k), -2 * fallHeight * k, fallRun);
+          dummy.quaternion.setFromUnitVectors(along, tangent.normalize());
+          const fade = Math.min(1, k * 12, (1 - k) * 16);
+          dummy.scale.set(0.071, 0.072, 0.27 + 0.57 * k).multiplyScalar(fade);
         } else {
+          // Foam spreads quickly on impact, then drifts and dissipates on the pool.
+          const k = (p + t / (1.45 + 0.23 * Math.cos(a))) % 1;
+          const spread = k * (2 - k);
+          const splash = Math.min(1, k * 2);
           dummy.position.set(
-            10 + w + Math.cos(a) * k,
-            6.6 + Math.sin(k * Math.PI) * 0.83,
-            0.57 + Math.sin(a) * k + 1.83 * k,
+            10 + w + Math.cos(a) * spread,
+            6.69 + 4 * splash * (1 - splash) * (0.28 + 0.09 * Math.sin(a)),
+            0.57 + Math.sin(a) * spread + 1.83 * spread,
           );
           dummy.rotation.set(0, a, 0);
-          dummy.scale.setScalar(0.47 * Math.sin(k * Math.PI));
+          dummy.scale.set(0.48, 0.41 - 0.29 * splash, 0.48).multiplyScalar(Math.sin(k * Math.PI));
         }
         dummy.updateMatrix();
         foam.setMatrixAt(i, dummy.matrix);

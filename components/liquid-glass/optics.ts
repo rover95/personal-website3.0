@@ -21,8 +21,11 @@ export const glass = {
   fusion: 30,
   refraction: 0.78,
   ior: 1.5,
-  dispersion: 0.04,
+  dispersion: 10,
 };
+
+// Dispersion is expressed in hundredths of a refractive-index unit.
+export const dispersionRatio = glass.dispersion / 100;
 
 export function distance(lens: Lens, x: number, y: number) {
   const dx = Math.abs(x - lens.x) - lens.halfWidth + lens.radius;

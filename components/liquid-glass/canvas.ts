@@ -1,6 +1,6 @@
 // Canvas compatibility renderer from Liquid DOM, MIT © 2026 Andras Prifer.
 // See /liquid-glass-LICENSE.txt.
-import { distance, glass, type GlassRenderer, type Lens } from "./optics";
+import { dispersionRatio, distance, glass, type GlassRenderer, type Lens } from "./optics";
 
 function union(lenses: Lens[], x: number, y: number, spacing: number) {
   let d = distance(lenses[0], x, y);
@@ -28,7 +28,8 @@ export function createCanvasGlass(): GlassRenderer {
       const spacing = glass.fusion * scale;
       const displacement = glass.refraction * glass.thickness * scale * dpr * 0.85;
       const bezel = glass.bezel * scale;
-      const pad = Math.ceil(displacement * 1.1) + 2;
+      const channelSpread = dispersionRatio * 1.55;
+      const pad = Math.ceil(displacement * (1 + channelSpread)) + 2;
       if (!background || backing.width !== width || backing.height !== height) {
         backing.width = width;
         backing.height = height;
@@ -83,7 +84,7 @@ export function createCanvasGlass(): GlassRenderer {
               + 23 * edge ** 3 * light;
 
             for (let c = 0; c < 3; c++) {
-              const shift = bend * (1 + (1 - c) * glass.dispersion * 1.55);
+              const shift = bend * (1 + (1 - c) * channelSpread);
               const u = Math.max(0, Math.min(sw - 1.001, col - sx - dx * shift));
               const v = Math.max(0, Math.min(sh - 1.001, row - sy - dy * shift));
               const i = Math.floor(u);

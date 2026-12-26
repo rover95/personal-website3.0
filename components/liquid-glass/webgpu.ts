@@ -1,5 +1,5 @@
 // Liquid DOM, MIT © 2026 Andras Prifer. See /liquid-glass-LICENSE.txt.
-import { glass, type GlassRenderer } from "./optics";
+import { dispersionRatio, glass, type GlassRenderer } from "./optics";
 
 // TypeScript's DOM types include WebGPU devices but omit the usage constants.
 declare const GPUBufferUsage: { UNIFORM: number; COPY_DST: number };
@@ -85,9 +85,9 @@ fn fragment(in: Vertex) -> @location(0) vec4f {
   let normal = normalize(vec3f(gradient * slope, 1.0));
   let height = ${glass.thickness}.0 * scene.scale + profile * bezel;
   let refracted = vec3f(
-    backdrop(p + ray(normal, height, ${glass.ior + glass.dispersion})).r,
+    backdrop(p + ray(normal, height, ${glass.ior + dispersionRatio})).r,
     backdrop(p + ray(normal, height, ${glass.ior})).g,
-    backdrop(p + ray(normal, height, ${glass.ior - glass.dispersion})).b,
+    backdrop(p + ray(normal, height, ${glass.ior - dispersionRatio})).b,
   );
 
   let reflected = backdrop(p + gradient * 32.0);

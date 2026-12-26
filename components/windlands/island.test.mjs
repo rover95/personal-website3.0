@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Group, Matrix4, Mesh, Vector3 } from 'three';
 import { creek, walkingHeight, bridgeHeight, canWalk, routeTo, paths, ground } from './terrain.js';
+import { createValley } from './valley.js';
 import { islandTime, hhmm } from './weather.js';
 
 test('the clock uses local time, with a longer northern summer day', () => {
@@ -34,6 +35,32 @@ test('the creek runs downhill to the sea and the bridge spans the channel', () =
   assert.equal(walkingHeight(13, 24), bridgeHeight(13));
   assert.ok(walkingHeight(13, 24) > creek(24).y);
   assert.equal(canWalk(13, 22.7, 13, 22.5), false);
+});
+
+test('waterfall streaks accelerate under gravity through a roughly two-second drop', () => {
+  const world = new Group();
+  world.scale.set(1.5, 1.33, 1.5);
+  let seed = 1;
+  const valley = createValley({
+    world,
+    obstacles: [],
+    time: { value: 0 },
+    mesh: (geometry, material) => new Mesh(geometry, material),
+    rand: (a = 0, b = 1) => a + ((b - a) * (seed = (seed * 16807) % 2147483647)) / 2147483647,
+  });
+  const foam = world.getObjectByName('waterfall-foam');
+  const matrix = new Matrix4();
+  function height(t) {
+    valley.update(t);
+    foam.getMatrixAt(0, matrix);
+    return matrix.elements[13] * world.scale.y;
+  }
+  const start = height(0);
+  const half = height(0.5);
+  const one = height(1);
+  assert.ok(Math.abs((start - 2 * half + one) / 0.5 ** 2 + 9.81) < 0.001);
+  assert.ok(start - height(2) > 19);
+  assert.ok(start - height(2.1) < 0.1);
 });
 
 test('walking or running from the fork reaches each trail end and the pier', () => {
