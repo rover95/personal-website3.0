@@ -423,7 +423,7 @@ export function mountWindlands(container) {
   player.rotation.y = 0.29;
   const dog = createDog({ THREE, world, ground: walkableGround, canWalk, obstacles, runners, random: rand });
   const shadow = mesh(
-    new THREE.CircleGeometry(0.73, 24),
+    new THREE.CircleGeometry(0.6, 24),
     new THREE.MeshBasicMaterial({ color: 0x345b49, transparent: true, opacity: 0.18, depthWrite: false }),
   );
   shadow.rotation.x = -Math.PI / 2;
@@ -441,8 +441,8 @@ export function mountWindlands(container) {
   const actors = [
     {
       group: player,
-      height: 4.25,
-      radius: 1.22,
+      height: traveler.height,
+      radius: traveler.radius,
       flee(away) {
         destination = null;
         navigation = [];

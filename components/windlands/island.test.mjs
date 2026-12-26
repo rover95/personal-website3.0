@@ -151,7 +151,7 @@ test('picking follows the scaled island, ignores hidden models and respects occl
   const world = new Group();
   world.scale.set(1.5, 1.33, 1.5);
   const traveler = createTraveler(world);
-  const actor = { group: traveler.group, height: 4.25, radius: 1.22 };
+  const actor = traveler;
   const camera = new THREE.OrthographicCamera(-128, 128, 76, -76, 0.1, 9000);
   const ray = new THREE.Raycaster();
   camera.position.set(0, 550, 900);
@@ -185,4 +185,29 @@ test('a second tap avoids the first runner’s destination near the bridge', () 
     assert.ok(Math.hypot(player.x - dog.x, player.z - dog.z) >= 2);
   }
   assert.ok(player.x > 0 && dog.x > 5);
+});
+
+test('the traveler keeps a slim silhouette and only the loose shirt hem follows the run', () => {
+  const world = new Group();
+  world.scale.set(1.5, 1.33, 1.5);
+  const { group, update, height } = createTraveler(world);
+  world.updateMatrixWorld();
+  const head = group.getObjectByName('traveler-head');
+  const shirt = group.getObjectByName('traveler-shirt');
+  const full = new THREE.Box3().setFromObject(group, true);
+  const face = new THREE.Box3().setFromObject(head, true);
+  const headCount = (full.max.y - full.min.y) / (face.max.y - face.min.y);
+  assert.ok(headCount > 5.9 && headCount < 7.2);
+  assert.ok(Math.abs(full.max.y / world.scale.y - height) < 0.12);
+  assert.ok(Math.abs(full.min.y) < 0.05);
+
+  const pos = shirt.geometry.attributes.position;
+  const backHem = new THREE.Box3();
+  const rest = backHem.setFromBufferAttribute(pos).min.z;
+  const seam = new Vector3().fromBufferAttribute(pos, pos.count - 1);
+  for (let i = 0; i < 30; i++) update(1 / 60, i / 60, 8.3, false);
+  assert.ok(backHem.setFromBufferAttribute(pos).min.z < rest - 0.07);
+  assert.ok(seam.equals(new Vector3().fromBufferAttribute(pos, pos.count - 1)));
+  for (let i = 30; i < 90; i++) update(1 / 60, i / 60, 0, false);
+  assert.ok(Math.abs(backHem.setFromBufferAttribute(pos).min.z - rest) < 0.05);
 });
