@@ -4,7 +4,7 @@ import { walkingHeight } from './terrain.js';
 import { createDash, turnTowards } from './dash.js';
 import { makeLegs } from './paws.js';
 
-export function createWildlife(world, obstacles) {
+export function createWildlife(world, obstacles, runners) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const animals = [];
   for (const [x, z, yaw, rabbit] of [
@@ -79,6 +79,7 @@ export function createWildlife(world, obstacles) {
       rabbit ? 6.4 : 11.4,
       rabbit ? 5.66 : 9.7,
       rabbit ? 0.4 : 0.65,
+      runners,
     );
     let phase = 0,
       stride = 0,

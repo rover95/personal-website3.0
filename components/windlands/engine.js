@@ -264,7 +264,8 @@ export function mountWindlands(container) {
   const obstacles = [];
   const village = createVillage({ world, mesh, obstacles });
   const valley = createValley({ world, mesh, rand, obstacles, time });
-  const wildlife = createWildlife(world, obstacles);
+  const runners = [];
+  const wildlife = createWildlife(world, obstacles, runners);
   const windUniform = time;
   const grassGeo = new THREE.BufferGeometry();
   const grassVerts = [];
@@ -417,10 +418,10 @@ export function mountWindlands(container) {
   }
   const traveler = createTraveler(world);
   const player = traveler.group;
-  const dash = createDash(player.position, obstacles, 11.5, 8.3, 0.25);
+  const dash = createDash(player.position, obstacles, 11.5, 8.3, 0.25, runners);
   player.position.set(-4, 4, 29);
   player.rotation.y = 0.29;
-  const dog = createDog({ THREE, world, ground: walkableGround, canWalk, obstacles, random: rand });
+  const dog = createDog({ THREE, world, ground: walkableGround, canWalk, obstacles, runners, random: rand });
   const shadow = mesh(
     new THREE.CircleGeometry(0.73, 24),
     new THREE.MeshBasicMaterial({ color: 0x345b49, transparent: true, opacity: 0.18, depthWrite: false }),

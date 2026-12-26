@@ -170,3 +170,19 @@ test('picking follows the scaled island, ignores hidden models and respects occl
   actor.group.visible = false;
   assert.equal(pick(686, 565), null);
 });
+
+test('a second tap avoids the first runner’s destination near the bridge', () => {
+  const runners = [];
+  const player = { x: -4, z: 29 },
+    dog = { x: -0.7, z: 28.5 };
+  const first = createDash(dog, [], 8.8, 8.6, 0.42, runners);
+  const second = createDash(player, [], 11.5, 8.3, 0.25, runners);
+  first.start(2.21);
+  for (let i = 0; i < 72; i++) {
+    if (i === 8) second.start(2.11);
+    first.step(1 / 30);
+    second.step(1 / 30);
+    assert.ok(Math.hypot(player.x - dog.x, player.z - dog.z) >= 2);
+  }
+  assert.ok(player.x > 0 && dog.x > 5);
+});

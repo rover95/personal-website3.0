@@ -7,11 +7,21 @@ export function turnTowards(group, heading, dt, rate = 15) {
 
 // Choose a clear stretch away from the tap. Probe the whole run, not just the end:
 // a bank on the other side of the creek can also be a perfectly valid endpoint.
-export function createDash(position, obstacles, distance, speed, clearance) {
+export function createDash(position, obstacles, distance, speed, clearance, runners = []) {
+  const runner = { target: position, radius: clearance + 0.68 };
+  runners.push(runner);
   let remaining = 0,
     heading = 0;
 
   function safe(x, z, nx, nz) {
+    // Plan around the landing spot of an actor already running. If two
+    // characters start out touching, allow the distance to increase.
+    for (const other of runners) {
+      if (other === runner) continue;
+      const p = other.target;
+      const next = (nx - p.x) ** 2 + (nz - p.z) ** 2;
+      if (next < (runner.radius + other.radius) ** 2 && next <= (x - p.x) ** 2 + (z - p.z) ** 2) return false;
+    }
     return (
       canWalk(x, z, nx, nz) && obstacles.every((o) => (nx - o.x) ** 2 + (nz - o.z) ** 2 >= (o.r + clearance) ** 2)
     );
@@ -44,6 +54,14 @@ export function createDash(position, obstacles, distance, speed, clearance) {
         heading = angle;
       }
     }
+    runner.target = remaining
+      ? { x: position.x + Math.sin(heading) * remaining, z: position.z + Math.cos(heading) * remaining }
+      : position;
+  }
+
+  function stop() {
+    remaining = 0;
+    runner.target = position;
   }
 
   function step(dt) {
@@ -52,21 +70,20 @@ export function createDash(position, obstacles, distance, speed, clearance) {
     const nx = position.x + Math.sin(heading) * length,
       nz = position.z + Math.cos(heading) * length;
     if (!safe(position.x, position.z, nx, nz)) {
-      remaining = 0;
+      stop();
       return 0;
     }
     position.x = nx;
     position.z = nz;
     remaining -= length;
+    if (!remaining) stop();
     return length / dt;
   }
 
   return {
     start,
     step,
-    stop() {
-      remaining = 0;
-    },
+    stop,
     get active() {
       return remaining > 0;
     },

@@ -2,7 +2,7 @@ import { createDash, turnTowards } from './dash.js';
 import { makeLegs } from './paws.js';
 
 /** A small, wandering companion built in island-local coordinates. */
-export function createDog({ THREE, world, ground, canWalk, obstacles, random }) {
+export function createDog({ THREE, world, ground, canWalk, obstacles, runners, random }) {
   const group = new THREE.Group();
   group.scale.setScalar(2.15);
   world.add(group);
@@ -116,7 +116,7 @@ export function createDog({ THREE, world, ground, canWalk, obstacles, random }) 
   group.position.set(state.x, ground(state.x, state.z), state.z);
   group.rotation.y = state.heading;
   let targetTimer = rand(3.6, 4.6);
-  const dash = createDash(state, obstacles, 8.8, 8.6, 0.42);
+  const dash = createDash(state, obstacles, 8.8, 8.6, 0.42, runners);
   let restAfterRun = 0,
     stride = 0;
   let walkPhase = rand(0, Math.PI * 2);
@@ -241,7 +241,11 @@ export function createDog({ THREE, world, ground, canWalk, obstacles, random }) 
         const speed = state.mode === 'player' ? (trail.length > 7 ? 7.8 : 5.4) : 2.3;
         const nx = state.x + Math.sin(state.heading) * speed * step;
         const nz = state.z + Math.cos(state.heading) * speed * step;
-        if (safePoint(nx, nz)) {
+        const clear =
+          !playerPosition ||
+          Math.hypot(nx - playerPosition.x, nz - playerPosition.z) >=
+            Math.min(1.66, Math.hypot(state.x - playerPosition.x, state.z - playerPosition.z));
+        if (clear && safePoint(nx, nz)) {
           state.x = nx;
           state.z = nz;
         }
