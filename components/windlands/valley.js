@@ -18,6 +18,7 @@ function cascade(t, u) {
 }
 
 export function clearLand(x, z) {
+  if (Math.abs(x+18)<8.5 && z < -22 && z > -50) return false;
   if (sites.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 6.6)) return false;
   if (x > 2 && x < 19 && z > -15 && z < 56) {
     const s = creek(z);

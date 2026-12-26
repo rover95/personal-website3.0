@@ -36,36 +36,42 @@ function oval(b, c, x, y, z, w, h, d, tilt = 0, yaw = 0) {
   b.part(new THREE.SphereGeometry(1, 12, 9).scale(w, h, d), c, x, y, z, 0, yaw, tilt);
 }
 
+// Short legs, with the ankles and knees articulated at the new lengths.
+const thighLength = 0.351,
+  shinLength = 0.327,
+  soleHeight = 0.072;
+const hipHeight = thighLength + shinLength + soleHeight - 0.003;
+
 function makeHead(body, mat) {
   const face = builder(body, 0, 0.706, 0.019);
   face.group.name = 'traveler-head';
-  face.group.scale.setScalar(1.056);
+  face.group.scale.setScalar(1.26);
   profile(
     face,
     skin,
     [
-      [-0.11, 0.023, 0.027, 0.062],
-      [-0.095, 0.047, 0.067, 0.034],
-      [-0.061, 0.079, 0.089, 0.017],
-      [-0.022, 0.091, 0.103, 0.007],
+      [-0.107, 0.029, 0.032, 0.057],
+      [-0.094, 0.059, 0.068, 0.034],
+      [-0.061, 0.088, 0.089, 0.017],
+      [-0.022, 0.094, 0.103, 0.007],
       [0.029, 0.094, 0.104, 0.002],
       [0.076, 0.086, 0.082],
       [0.104, 0.057, 0.056],
     ],
     20,
   );
-  const eyes = builder(face.group, 0, -0.019, 0.098);
+  const eyes = builder(face.group, 0, -0.024, 0.098);
   for (const s of [-1, 1]) {
     oval(face, skin, s * 0.091, -0.024, -0.003, 0.017, 0.029, 0.017, s * 0.25);
-    oval(face, hair, s * 0.04, 0.012, 0.1, 0.021, 0.0035, 0.004, -s * 0.04, s * 0.4);
-    oval(eyes, 0x29212a, s * 0.039, 0, 0.002, 0.011, 0.014, 0.006, 0, s * 0.39);
+    oval(face, hair, s * 0.04, 0.007, 0.1, 0.021, 0.0035, 0.004, -s * 0.04, s * 0.4);
+    oval(eyes, 0x29212a, s * 0.039, 0, 0.002, 0.0125, 0.016, 0.0065, 0, s * 0.39);
     oval(eyes, 0xfff8e8, s * 0.037, 0.005, 0.007, 0.0035, 0.0035, 0.002);
   }
   eyes.finish(mat);
   face.triangle(0xe79e76, [-0.007, -0.044, 0.107], [0.006, -0.044, 0.107], [0, -0.037, 0.119]);
   for (const s of [-1, 1])
     face.triangle(s === 1 ? 0xf9b888 : skin, [0, -0.017, 0.11], [0, -0.037, 0.119], [s * 0.007, -0.044, 0.106]);
-  face.part(new THREE.TorusGeometry(0.035, 0.0028, 5, 12, 1.24), 0x994e46, 0, -0.033, 0.104, 0, 0, -2.19);
+  face.part(new THREE.TorusGeometry(0.035, 0.0033, 5, 12, 1.32), 0x994e46, 0, -0.035, 0.104, 0, 0, -2.23);
   face.finish(mat);
 
   const cut = builder(face.group, 0, 0, 0);
@@ -185,52 +191,52 @@ function makeShirt(body, mat) {
 }
 
 function makeLimbs(hips, body, mat, s) {
-  const arm = builder(body, s * 0.18, 0.467, 0);
+  const arm = builder(body, s * 0.169, 0.463, 0);
   profile(arm, cotton, [
-    [-0.186, 0.078, 0.083],
-    [-0.142, 0.075, 0.083],
+    [-0.169, 0.078, 0.083],
+    [-0.13, 0.075, 0.083],
     [-0.043, 0.07, 0.085],
     [0.006, 0.067, 0.079, -0.002, -s * 0.004],
     [0.04, 0.05, 0.056, -0.004, -s * 0.018],
     [0.061, 0.024, 0.033, -0.002, -s * 0.043],
   ]);
   profile(arm, skin, [
-    [-0.304, 0.04, 0.04],
-    [-0.261, 0.042, 0.043],
-    [-0.155, 0.047, 0.048],
+    [-0.266, 0.04, 0.04],
+    [-0.224, 0.042, 0.043],
+    [-0.146, 0.047, 0.048],
   ]);
-  const elbow = builder(arm.finish(mat), 0, -0.292, 0);
+  const elbow = builder(arm.finish(mat), 0, -0.254, 0);
   oval(elbow, skin, 0, 0, 0, 0.04, 0.044, 0.041);
   profile(elbow, skin, [
-    [-0.255, 0.026, 0.027],
-    [-0.222, 0.028, 0.031],
-    [-0.092, 0.043, 0.044],
+    [-0.218, 0.026, 0.027],
+    [-0.19, 0.028, 0.031],
+    [-0.084, 0.043, 0.044],
     [-0.039, 0.044, 0.046],
     [0.014, 0.04, 0.041],
   ]);
-  oval(elbow, skin, 0, -0.284, 0.006, 0.032, 0.063, 0.041, -s * 0.09);
-  oval(elbow, skin, -s * 0.02, -0.274, 0.041, 0.017, 0.036, 0.016, s * 0.19);
+  oval(elbow, skin, 0, -0.244, 0.006, 0.032, 0.063, 0.041, -s * 0.09);
+  oval(elbow, skin, -s * 0.02, -0.234, 0.041, 0.017, 0.036, 0.016, s * 0.19);
   elbow.finish(mat);
 
   const thigh = builder(hips, s * 0.079, 0, 0);
   profile(thigh, indigo, [
-    [-0.453, 0.067, 0.073],
-    [-0.396, 0.071, 0.076, 0.003],
-    [-0.232, 0.086, 0.089],
+    [-thighLength - 0.013, 0.067, 0.073],
+    [-0.313, 0.071, 0.076, 0.003],
+    [-0.187, 0.086, 0.089],
     [-0.073, 0.087, 0.107, -0.006],
     [0.019, 0.076, 0.088, -0.011],
   ]);
-  const knee = builder(thigh.finish(mat), 0, -0.437, 0);
+  const knee = builder(thigh.finish(mat), 0, -thighLength, 0);
   oval(knee, indigo, 0, 0, 0.002, 0.068, 0.069, 0.071);
   profile(knee, indigo, [
-    [-0.346, 0.057, 0.06],
-    [-0.274, 0.055, 0.062, -0.004],
-    [-0.143, 0.068, 0.079, -0.011],
+    [-0.283, 0.057, 0.06],
+    [-0.228, 0.055, 0.062, -0.004],
+    [-0.113, 0.068, 0.079, -0.011],
     [-0.037, 0.064, 0.068],
     [0.006, 0.066, 0.071],
   ]);
-  knee.cylinder(skin, 0, -0.373, 0, 0.038, 0.099, 0.034);
-  const foot = builder(knee.finish(mat), 0, -0.405, 0);
+  knee.cylinder(skin, 0, -0.303, 0, 0.038, 0.083, 0.034);
+  const foot = builder(knee.finish(mat), 0, -shinLength, 0);
   profile(foot, cotton, [
     [-0.053, 0.054, 0.122, 0.058],
     [-0.037, 0.057, 0.126, 0.06],
@@ -239,10 +245,10 @@ function makeLimbs(hips, body, mat, s) {
     [0.032, 0.043, 0.052, -0.004],
   ]);
   profile(foot, 0xdce4e6, [
-    [-0.072, 0.057, 0.128, 0.059],
+    [-soleHeight, 0.057, 0.128, 0.059],
     [-0.049, 0.058, 0.129, 0.059],
   ]);
-  foot.finish(mat);
+  foot.finish(mat).scale.z = 0.91;
   return { s, arm: arm.group, elbow: elbow.group, thigh: thigh.group, knee: knee.group, foot: foot.group };
 }
 
@@ -250,9 +256,9 @@ export function createTraveler(world) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const group = new THREE.Group();
   // Compensate for the island's lower vertical scale.
-  group.scale.set(2.53, 2.85, 2.53);
+  group.scale.set(2.57, 2.9, 2.57);
   world.add(group);
-  const pelvis = builder(group, 0, 0.91, 0);
+  const pelvis = builder(group, 0, hipHeight, 0);
   profile(pelvis, indigo, [
     [-0.075, 0.154, 0.108, -0.01],
     [0.014, 0.157, 0.094],
@@ -284,16 +290,16 @@ export function createTraveler(world) {
     const blend = 1 - Math.exp(-dt * 16);
     stride += ((speed > 0 ? 1 : 0) - stride) * blend;
     run += ((speed > 6 ? 1 : 0) - run) * blend;
-    phase += dt * speed * (1.49 - 0.356 * run);
+    // A shorter stride needs a quicker cadence at the same island speed.
+    phase += dt * speed * (1.74 - 0.4 * run);
     const idle = 1 - stride;
     const swing = Math.cos(phase) * stride;
     const breath = idle * Math.sin(t * 2.4);
-    hips.position.y =
-      0.911 + (jumping ? 0 : stride * (0.022 + 0.024 * run) * Math.cos(phase) ** 2 - 0.007 * stride);
+    hips.position.y = hipHeight + (jumping ? 0 : stride * (-0.012 + 0.052 * run) * Math.cos(phase) ** 2);
     hips.rotation.y = -swing * 0.082;
     body.position.y = 0.005 * breath;
     body.rotation.x = jumping ? 0.12 : stride * (0.052 + run * 0.195) - idle * 0.036;
-    body.rotation.y = swing * 0.27 + idle * 0.125;
+    body.rotation.y = swing * 0.27 + idle * 0.08;
     body.rotation.z = 0.034 * idle + 0.024 * swing;
     head.rotation.x = -0.218 - body.rotation.x * 0.61 + 0.021 * Math.sin(phase * 2) * stride - 0.036 * breath;
     head.rotation.y = idle * (0.158 * Math.sin(t * 0.918) + 0.051) - body.rotation.y * 0.66;
@@ -311,10 +317,10 @@ export function createTraveler(world) {
         ? -0.34 + s * 0.69
         : -(0.37 + run * 0.335) * reach - 0.124 * stride - 0.088 * run + idle * (s * 0.09 - 0.043);
       knee.rotation.x = jumping ? 0.97 : 0.073 + stride * 0.122 + 0.114 * run + lift * (0.57 + 0.86 * run);
-      foot.rotation.x = -(thigh.rotation.x + knee.rotation.x) * 0.74 + lift * 0.56 + run * 0.09;
+      foot.rotation.x = -(thigh.rotation.x + knee.rotation.x) * 0.74 + lift * (0.14 + 0.42 * run) + run * 0.09;
       arm.rotation.z =
-        s * (jumping ? 1.14 : 0.139 + 0.023 * breath + 0.17 * run + 0.143 * idle * (s === 1 ? 1 : 0));
-      elbow.rotation.z = s * (idle * (s === 1 ? -0.55 : -0.084) - 0.128 * run);
+        s * (jumping ? 1.14 : 0.139 + 0.023 * breath + 0.17 * run + 0.065 * idle * (s === 1 ? 1 : 0));
+      elbow.rotation.z = s * (idle * (s === 1 ? -0.24 : -0.084) - 0.128 * run);
       arm.rotation.x = jumping ? -0.58 : 0.075 + reach * (0.39 + 0.291 * run) + 0.183 * run + idle * s * 0.133;
       elbow.rotation.x = jumping
         ? -0.33
@@ -322,5 +328,5 @@ export function createTraveler(world) {
     }
   }
   update(0, 0, 0, false);
-  return { group, update, height: 5.06, radius: 0.93 };
+  return { group, update, height: 4.75, radius: 0.93 };
 }

@@ -17,8 +17,11 @@ import {
   roadHalfWidth,
   roadDistance,
   routeTo,
+  chestSpot,
+  inCave,
 } from './terrain.js';
 import { createVillage, places } from './village.js';
+import { createCave, cutEntrance } from './cave.js';
 import { createValley, clearLand } from './valley.js';
 import { createWildlife } from './wildlife.js';
 
@@ -44,7 +47,7 @@ export function mountWindlands(container) {
   canvas.tabIndex = 0;
   canvas.setAttribute(
     'aria-label',
-    '小岛风景，左键拖动平移，右键拖动旋转，滚轮或双指缩放，点击道路移动，点小男孩或小动物让他们跑开，双击跳跃',
+    '小岛风景，左键拖动平移，右键或 Shift 加左键拖动旋转，滚轮或双指缩放，点击道路移动，点小男孩或小动物让他们跑开，双击跳跃',
   );
   container.appendChild(canvas);
   Object.assign(canvas.style, {
@@ -139,6 +142,7 @@ export function mountWindlands(container) {
     colors.push(color.r, color.g, color.b);
   }
   terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  cutEntrance(terrainGeo);
   terrainGeo.computeVertexNormals();
   const terrainMeshGeo = terrainGeo.toNonIndexed();
   terrainMeshGeo.computeVertexNormals();
@@ -263,6 +267,7 @@ export function mountWindlands(container) {
 
   const obstacles = [];
   const village = createVillage({ world, mesh, obstacles });
+  const cave = createCave(world);
   const valley = createValley({ world, mesh, rand, obstacles, time });
   const runners = [];
   const wildlife = createWildlife(world, obstacles, runners);
@@ -438,14 +443,26 @@ export function mountWindlands(container) {
   const direction = new THREE.Vector3(),
     raycaster = new THREE.Raycaster(),
     pointer = new THREE.Vector2();
+  let trail = false,
+    following = false,
+    watching = false,
+    showTime = Infinity,
+    inside = false;
+  function faceTreasure() {
+    turnTowards(player, Math.atan2(chestSpot.x - player.position.x, chestSpot.z - player.position.z), 1);
+  }
+  function stopJourney() {
+    trail = following = watching = false;
+    destination = null;
+    navigation = [];
+  }
   const actors = [
     {
       group: player,
       height: traveler.height,
       radius: traveler.radius,
       flee(away) {
-        destination = null;
-        navigation = [];
+        stopJourney();
         dash.start(away);
       },
     },
@@ -483,8 +500,9 @@ export function mountWindlands(container) {
     e.preventDefault();
     keys.add(e.code);
     dash.stop();
-    destination = null;
-    navigation = [];
+    if (e.code.startsWith('Shift')) return;
+    if (trail || watching) trip = null;
+    stopJourney();
     if (e.code === 'Space' && !e.repeat) jump();
   });
   listen(window, 'keyup', (e) => keys.delete(e.code));
@@ -501,9 +519,21 @@ export function mountWindlands(container) {
     aim(e);
     if (panel.photo || panel.expanded) return;
     const hit = raycaster.intersectObjects(
-      [...village.targets, terrain, village.bridge, landmarks.altar],
+      [...village.targets, terrain, village.bridge, landmarks.altar, cave.rock, cave.chest],
       true,
     )[0];
+    const chestHit = hit && cave.chest.getObjectById(hit.object.id);
+    if (chestHit && inside) {
+      panel.unpin();
+      if (cave.open(elapsed)) {
+        dash.stop();
+        stopJourney();
+        watching = true;
+        showTime = 0;
+        faceTreasure();
+      }
+      return true;
+    }
     const picked = pickActor(actors, camera, raycaster, e, hit?.distance ?? Infinity, innerWidth, innerHeight);
     if (picked) {
       picked.actor.flee(picked.away);
@@ -513,6 +543,17 @@ export function mountWindlands(container) {
     if (!hit) {
       panel.unpin();
       return;
+    }
+    if (chestHit || cave.rock.getObjectById(hit.object.id)) {
+      panel.unpin();
+      if (!inside) fly('trail');
+      else if (cave.floor.getObjectById(hit.object.id)) {
+        const pos = world.worldToLocal(hit.point.clone());
+        stopJourney();
+        dash.stop();
+        destination = pos;
+      } else fly('cave');
+      return true;
     }
     let obj = hit.object;
     while (obj && !obj.userData.place) obj = obj.parent;
@@ -524,6 +565,7 @@ export function mountWindlands(container) {
     const local = world.worldToLocal(hit.point.clone());
     if (walkableGround(local.x, local.z) > 0.32) {
       dash.stop();
+      stopJourney();
       navigation = routeTo(player.position, local);
       destination = navigation.shift() || null;
     }
@@ -556,6 +598,33 @@ export function mountWindlands(container) {
   let trip = null;
   const anchor = new THREE.Vector3();
   function frameSite(id) {
+    if (['cave', 'sky', 'trail', 'exitView'].includes(id)) {
+      const aspect = innerWidth / innerHeight;
+      let focus, offset, width;
+      if (id === 'sky') {
+        focus = [0, 44, -14];
+        offset = [0, 166, -960];
+        width = Math.max(144, 132 * aspect);
+      } else if (id === 'trail') {
+        focus = [player.position.x, player.position.y + 2, player.position.z];
+        offset = [-690, 711, 340];
+        width = Math.max(64, 56 * aspect);
+      } else if (id === 'exitView') {
+        focus = [-18, 10, -30];
+        offset = [-225, 490, -950];
+        width = Math.max(64, 50 * aspect);
+      } else {
+        focus = [-18, 9.34, -27];
+        offset = [0, 192, -960];
+        width = Math.max(25, 20 * aspect);
+      }
+      const target = world.localToWorld(new THREE.Vector3(...focus));
+      return {
+        target,
+        position: target.clone().add(new THREE.Vector3(...offset)),
+        zoom: Math.min(controls.maxZoom, (camera.right - camera.left) / width),
+      };
+    }
     const site = places[id];
     if (!site) return { target: homeLook.clone(), position: homePosition.clone(), zoom: 1 };
     const floor = id === 'pier' ? 1.1 : ground(site.x, site.z);
@@ -580,12 +649,25 @@ export function mountWindlands(container) {
   const orbit = new THREE.Spherical();
   const delta = new THREE.Vector3();
   function fly(id) {
+    if (id === 'trail' || id === 'exit') {
+      dash.stop();
+      stopJourney();
+      trail = true;
+      following = id === 'trail';
+      const end = id === 'trail' ? { x: -16.65, z: -25.85 } : { x: -18.2, z: -35.65 };
+      navigation = routeTo(player.position, end);
+      destination = navigation.shift();
+      if (id === 'exit') id = 'exitView';
+      else if (inside || (player.position.z < -29 && Math.abs(player.position.x + 18) < 10)) id = 'cave';
+    } else if (id !== 'cave' && id !== 'sky' && (trail || watching)) stopJourney();
+    if (id === 'cave') following = false;
     const { target, position, zoom } = frameSite(id);
     // Interpolate the shortest camera arc, even when approaching from the back.
     const from = new THREE.Spherical().setFromVector3(delta.subVectors(camera.position, controls.target));
     const to = new THREE.Spherical().setFromVector3(delta.subVectors(position, target));
     const yaw = to.theta - from.theta;
     trip = {
+      id,
       start: performance.now(),
       target,
       zoom,
@@ -600,6 +682,10 @@ export function mountWindlands(container) {
     if (trip) {
       const p = Math.min(1, (now - trip.start) / (reduceMotion ? 1 : 880)),
         t = 1 - (1 - p) ** 3 * (1 + 1.2 * p);
+      if (trip.id === 'trail') {
+        world.localToWorld(trip.target.copy(player.position));
+        trip.target.y += 3;
+      }
       camera.zoom = THREE.MathUtils.lerp(trip.initial, trip.zoom, t);
       // Couple pan to orthographic zoom, so the selected building travels steadily to centre.
       controls.target.lerpVectors(trip.look, trip.target, (t * trip.zoom) / camera.zoom);
@@ -611,7 +697,14 @@ export function mountWindlands(container) {
       camera.position.setFromSpherical(orbit).add(controls.target);
       camera.updateProjectionMatrix();
       if (p >= 1) trip = null;
-    } else if (panel.orbit) {
+    } else if (following && !inside && destination) {
+      const pos = player.position;
+      const angle = THREE.MathUtils.smoothstep(12 - pos.z, 0, 42) * 1.9 + 1.11;
+      const focus = world.localToWorld(delta.copy(pos));
+      focus.y += 3;
+      controls.target.lerp(focus, 1 - Math.exp(-dt * 6));
+      camera.position.set(-Math.sin(angle) * 760, 710, Math.cos(angle) * 760).add(controls.target);
+    } else if (panel.orbit && !inside && !watching && !trail) {
       camera.position
         .sub(controls.target)
         .applyAxisAngle(camera.up, dt * 0.044)
@@ -621,6 +714,7 @@ export function mountWindlands(container) {
   }
   controls.addEventListener('start', () => {
     trip = null;
+    watching = following = false;
   });
   const pointers = new Map();
   let gestureHadMultiple = false,
@@ -635,7 +729,8 @@ export function mountWindlands(container) {
     if (e.pointerType === 'mouse' && !pointers.size && !panel.photo && !panel.expanded) {
       aim(e);
       const picked = pickActor(actors, camera, raycaster, e, Infinity, innerWidth, innerHeight);
-      canvas.style.cursor = picked ? 'pointer' : '';
+      const overChest = inside && raycaster.intersectObject(cave.chest, true).length > 0;
+      canvas.style.cursor = picked || overChest ? 'pointer' : '';
     } else canvas.style.cursor = '';
     const start = pointers.get(e.pointerId);
     if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) start.moved = true;
@@ -689,8 +784,9 @@ export function mountWindlands(container) {
     camera.bottom = -height / 2;
     camera.updateProjectionMatrix();
     resized = true;
-    if (panel?.pinned) {
-      const frame = frameSite(panel.pinned);
+    const activeView = panel?.pinned || (watching && showTime >= 0.87 ? 'sky' : inside ? 'cave' : null);
+    if (activeView) {
+      const frame = frameSite(activeView);
       controls.target.copy(frame.target);
       camera.position.copy(frame.position);
       camera.zoom = frame.zoom;
@@ -707,20 +803,15 @@ export function mountWindlands(container) {
   const dayCycle = createDayNight({ THREE, renderer, scene, camera, sun, moon, hemisphere, oceanMaterial });
   let nightFactor = 0;
   function updateDayNight() {
-    const result = dayCycle.update(elapsed, panel.phase);
+    const dusk = smooth(0.8, 2.06, showTime) * (1 - smooth(7.42, 8.84, showTime));
+    const phase = THREE.MathUtils.lerp(panel.phase, panel.phase < 0.12 ? -0.4 : 0.6, dusk);
+    const result = dayCycle.update(elapsed, phase);
     nightFactor = result.nightFactor;
     if (activeSeason !== panel.season) {
       activeSeason = panel.season;
       repaint(activeSeason);
     }
-    weather(
-      elapsed,
-      panel.sky,
-      activeSeason,
-      panel.phase,
-      nightFactor,
-      camera.position.distanceTo(controls.target),
-    );
+    weather(elapsed, panel.sky, activeSeason, phase, nightFactor, camera.position.distanceTo(controls.target));
     landmarks.update(elapsed, nightFactor);
     forestFlyMat.opacity = nightFactor * 0.85;
     forestFlySeeds.forEach((fly, i) => {
@@ -751,8 +842,7 @@ export function mountWindlands(container) {
       if (active) {
         keys.clear();
         dash.stop();
-        navigation = [];
-        destination = null;
+        stopJourney();
         trip = null;
       }
       player.visible = shadow.visible = dog.group.visible = !hide;
@@ -791,7 +881,7 @@ export function mountWindlands(container) {
       turnTowards(player, dash.heading, dt, 20);
     } else if (moving) {
       direction.normalize();
-      const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 7.2 : 4.2;
+      const speed = trail ? 9.6 : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 7.2 : 4.2;
       const nx = player.position.x + direction.x * speed * dt,
         nz = player.position.z + direction.z * speed * dt;
       const blocked = obstacles.some((o) => Math.hypot(nx - o.x, nz - o.z) < o.r + 0.25) && !airborne;
@@ -800,8 +890,8 @@ export function mountWindlands(container) {
         player.position.z = nz;
         pace = speed;
       } else if (destination) {
-        destination = null;
-        navigation = [];
+        if (trail) panel.toast('前面有障碍，换个位置再出发');
+        stopJourney();
       }
       turnTowards(player, Math.atan2(direction.x, direction.z), dt);
     }
@@ -819,6 +909,25 @@ export function mountWindlands(container) {
     shadow.position.set(player.position.x, floor + 0.035, player.position.z);
     shadow.material.opacity = 0.18 / (1 + Math.max(0, player.position.y - floor) * 0.4);
 
+    const wasInside = inside;
+    inside = inCave(player.position.x, player.position.z);
+    if (inside && !wasInside && !panel.photo && !panel.pinned) fly('cave');
+    if (wasInside && !inside && !trail && !panel.photo && !panel.pinned) fly('exitView');
+    if (trail && !destination) {
+      trail = following = false;
+      if (inside) faceTreasure();
+    }
+    const previousShowTime = showTime;
+    showTime = cave.update(elapsed);
+    if (watching) {
+      if (previousShowTime < 0.87 && showTime >= 0.87) fly('sky');
+      if (previousShowTime < 7.85 && showTime >= 7.85) {
+        fly('cave');
+        watching = false;
+      }
+    }
+    const hideExit = !inside || watching || Boolean(panel.pinned) || panel.expanded;
+    if (panel.exitButton.hidden !== hideExit) panel.exitButton.hidden = hideExit;
     moveCamera(now, dt);
     dog.update(dt, elapsed, player.position);
     updateDayNight();

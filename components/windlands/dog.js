@@ -4,7 +4,7 @@ import { makeLegs } from './paws.js';
 /** A small, wandering companion built in island-local coordinates. */
 export function createDog({ THREE, world, ground, canWalk, obstacles, runners, random }) {
   const group = new THREE.Group();
-  group.scale.setScalar(2.15);
+  group.scale.setScalar(1.84);
   world.add(group);
 
   const fur = new THREE.MeshToonMaterial({ color: 0xc98a55 });
@@ -307,5 +307,5 @@ export function createDog({ THREE, world, ground, canWalk, obstacles, runners, r
     };
   }
 
-  return { group, update, getState, flee, height: 2.08, radius: 1.15 };
+  return { group, update, getState, flee, height: 1.79, radius: 1.02 };
 }

@@ -5,6 +5,7 @@ import "@fontsource-variable/noto-sans-sc";
 import "./site-fonts.css";
 import "./globals.css";
 import { SiteNav } from "@/components/SiteNav";
+import { MouseGestures } from "@/components/MouseGestures";
 
 export const metadata: Metadata = {
   title: "Rovelast | rover95",
@@ -19,6 +20,7 @@ export default function RootLayout({
   return (
     <html lang="zh-CN">
       <body className="site-local-fonts">
+        <MouseGestures />
         <div className="site-shell">
           <SiteNav />
           {children}

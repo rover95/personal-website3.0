@@ -257,6 +257,17 @@ body:has(.island-ui) .prism-nav {
 .wl-list span {
   color: #afffe9;
 }
+.island-ui .wl-exit {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--foot) + 72px);
+  padding: 9px 20px;
+  white-space: nowrap;
+}
+.island-ui:is(.wl-camera, .wl-quiet) .wl-exit,
+.island-ui:has(.wl-pop:not([hidden])) .wl-exit {
+  display: none;
+}
 .wl-toast {
   padding: 10px 18px;
   top: 15%;

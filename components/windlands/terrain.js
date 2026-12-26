@@ -14,10 +14,27 @@ const west = [7, 4, 24],
   east = [19, 4, 24],
   wood = [34, 9, 8],
   hill = [20, 21, -17];
+// The cliff continues over the chamber. Only the lower walking surface is flat.
+export const caveMouth = { x: -18, y: 5.8, z: -31.5 };
+export const chestSpot = { x: -19.65, z: -23.65 };
+export const inCave = (x, z) => Math.abs(x - caveMouth.x) < 4.15 && z >= caveMouth.z && z < -21.55;
 const routes = [
   [landing, [1, 2.5, 36], fork],
   [fork, [-13, 5, 26], [-23, 6, 21], [-20, 8, 16], post],
   [post, [-25, 9, 13], [-31, 9, 11]],
+  [
+    [-31, 9, 11],
+    [-38, 9, 10],
+    [-42, 9, 4],
+    [-43, 9, -7],
+    [-41, 10, -16],
+    [-36, 7.5, -24],
+    [-31, 5, -31],
+    [-25, 5.6, -35],
+    [-19, 5.8, -36],
+    [-17, 5.8, -33],
+    [-17, 5.8, caveMouth.z],
+  ],
   [post, [-10, 11, 9], [-5, 12, 5], [-10, 14, 2.6], [-19, 15.5, 1.5], [-22, 16.7, -0.7], [-19, 18, -3.2], ridge],
   [
     ridge,
@@ -159,12 +176,18 @@ export function ground(x, z) {
     const eroded = lerp(bank, Math.max(y, stream.y + 0.3), smooth(0.5, 3.6, offset));
     y = lerp(y, eroded, weight * (1 - smooth(3.7, 5, offset)));
   }
+  if (z > -37 && z < -30) {
+    const porch =
+      (1 - smooth(5, 7, Math.abs(x - caveMouth.x))) * smooth(-37, -33, z) * (1 - smooth(-31.5, -30, z));
+    y = lerp(y, caveMouth.y, porch);
+  }
   return y;
 }
 export function terrainSlope(x, z) {
   return Math.hypot(ground(x + 0.25, z) - ground(x - 0.25, z), ground(x, z + 0.25) - ground(x, z - 0.25)) / 0.5;
 }
 export function walkingHeight(x, z) {
+  if (inCave(x, z)) return caveMouth.y;
   if (onPier(x, z)) return 1.1;
   if (onBridge(x, z)) return bridgeHeight(x);
   const h = ground(x, z),
@@ -172,6 +195,9 @@ export function walkingHeight(x, z) {
   return h + (d < 0.88 ? 1.26 : d < 1.55 ? 1.14 : d < 2.78 ? 0.96 : d < 3.4 ? 0.71 : d < 3.8 ? 0.42 : 0);
 }
 export function canWalk(fromX, fromZ, x, z, airborne = false, feetHeight = 0) {
+  if (inCave(x, z) !== inCave(fromX, fromZ) && Math.min(z, fromZ) >= caveMouth.z) return false;
+  if (Math.abs(x - caveMouth.x) >= 4.15 && Math.abs(x - caveMouth.x) < 6.5 && z >= -32.4 && z < -27) return false;
+  if (Math.abs(x - chestSpot.x) < 1.77 && z > chestSpot.z - 1.21 && z < -21.55) return false;
   const target = walkingHeight(x, z);
   if (target < 0.32) return false;
   if (z > -0.7 && z < 56 && !onBridge(x, z)) {
@@ -189,6 +215,15 @@ export function canWalk(fromX, fromZ, x, z, airborne = false, feetHeight = 0) {
 
 // Dijkstra on the actual path samples, including the bridge and both mountain approaches.
 export function routeTo(start, end) {
+  if (inCave(end.x, end.z)) {
+    if (inCave(start.x, start.z)) return [end];
+    return [...routeTo(start, { x: -17, z: -31.75 }), end];
+  }
+  if (inCave(start.x, start.z)) {
+    const exit = { x: -17, z: -31.75 };
+    const detour = start.z > -25.25 ? [{ x: start.x, z: -25.5 }] : [];
+    return [...detour, exit, ...routeTo(exit, end)];
+  }
   if (Math.hypot(start.x - end.x, start.z - end.z) < 5) return [end];
   const first = nearest(start.x, start.z, true).junction,
     last = nearest(end.x, end.z, true).junction;

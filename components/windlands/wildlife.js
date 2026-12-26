@@ -18,7 +18,7 @@ export function createWildlife(world, obstacles, runners) {
     world.add(group);
     group.position.set(x, walkingHeight(x, z), z);
     group.rotation.y = yaw;
-    group.scale.setScalar(rabbit ? 1.17 : 1.42);
+    group.scale.setScalar(rabbit ? 0.62 : 1.42);
     const h = rabbit ? 0.624 : 1.23;
     const b = builder(group, 0, h, 0);
     const fur = rabbit ? 0xfff5dc : 0xc37330,
@@ -104,7 +104,7 @@ export function createWildlife(world, obstacles, runners) {
         const speed = dash.step(dt);
         group.position.y = walkingHeight(group.position.x, group.position.z);
         if (!dash.active && group.position.distanceTo(rest) > 2) rest.copy(group.position);
-        phase += dt * speed * (rabbit ? 2.92 : 1.24);
+        phase += dt * speed * (rabbit ? 4.4 : 1.24);
       }
       stride += ((dash.active ? 1 : 0) - stride) * (1 - Math.exp(-dt * 15));
       const watch = t * 0.82 + index * 2.23;
@@ -123,7 +123,7 @@ export function createWildlife(world, obstacles, runners) {
           0.159 * Math.sin(watch * 3 + i);
       });
     }
-    animals.push({ group, update, flee, height: rabbit ? 2.32 : 4.5, radius: rabbit ? 1.07 : 1.61 });
+    animals.push({ group, update, flee, height: rabbit ? 1.48 : 4.5, radius: rabbit ? 1.07 : 1.61 });
   }
   return animals;
 }

@@ -2,12 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Group, Matrix4, Mesh, Vector3 } from 'three';
+import { createCave } from './cave.js';
 import { createDash } from './dash.js';
 import { createDog } from './dog.js';
 import { pickActor } from './picking.js';
 import { createTraveler } from './traveler.js';
 import { createWildlife } from './wildlife.js';
-import { creek, walkingHeight, bridgeHeight, canWalk, routeTo, paths, ground } from './terrain.js';
+import {
+  caveMouth,
+  chestSpot,
+  inCave,
+  creek,
+  walkingHeight,
+  bridgeHeight,
+  canWalk,
+  routeTo,
+  paths,
+  ground,
+} from './terrain.js';
 import { createValley } from './valley.js';
 import { islandTime, hhmm } from './weather.js';
 
@@ -72,8 +84,9 @@ test('waterfall streaks accelerate under gravity through a roughly two-second dr
 test('walking or running from the fork reaches each trail end and the pier', () => {
   const start = new Vector3(-4, 4, 29);
   const ends = paths.map((path) => path.at(-1)).concat(new Vector3(2, 1.1, 51));
+  ends.push(new Vector3(-16.65, caveMouth.y, -25.85));
   for (const end of ends) {
-    for (const stride of [0.07, 0.168, 0.288]) {
+    for (const stride of [0.07, 0.168, 0.288, 0.384]) {
       let { x, z } = start;
       for (const p of routeTo(start, end)) {
         while (Math.hypot(p.x - x, p.z - z) >= 0.3) {
@@ -187,7 +200,7 @@ test('a second tap avoids the first runner’s destination near the bridge', () 
   assert.ok(player.x > 0 && dog.x > 5);
 });
 
-test('the traveler keeps a slim silhouette and only the loose shirt hem follows the run', () => {
+test('the boy has child proportions, stands well above his dog and has a loose shirt hem', () => {
   const world = new Group();
   world.scale.set(1.5, 1.33, 1.5);
   const { group, update, height } = createTraveler(world);
@@ -197,7 +210,23 @@ test('the traveler keeps a slim silhouette and only the loose shirt hem follows 
   const full = new THREE.Box3().setFromObject(group, true);
   const face = new THREE.Box3().setFromObject(head, true);
   const headCount = (full.max.y - full.min.y) / (face.max.y - face.min.y);
-  assert.ok(headCount > 5.9 && headCount < 7.2);
+  assert.ok(headCount > 4.9 && headCount < 5.55);
+  const dog = createDog({
+    THREE,
+    world,
+    ground: walkingHeight,
+    canWalk,
+    obstacles: [],
+    runners: [],
+    random: (a, b) => (a + b) / 2,
+  });
+  const dogBounds = new THREE.Box3().setFromObject(dog.group, true);
+  const rabbit = createWildlife(world, [], []).at(-1);
+  rabbit.update(1 / 60, 0);
+  const bunnyBounds = new THREE.Box3().setFromObject(rabbit.group, true);
+  assert.ok(bunnyBounds.max.y - bunnyBounds.min.y < dogBounds.max.y - dogBounds.min.y);
+  assert.ok(height > 4.55 && height < 4.9);
+  assert.ok(full.max.y - full.min.y > 2.5 * (dogBounds.max.y - dogBounds.min.y));
   assert.ok(Math.abs(full.max.y / world.scale.y - height) < 0.12);
   assert.ok(Math.abs(full.min.y) < 0.05);
 
@@ -210,4 +239,53 @@ test('the traveler keeps a slim silhouette and only the loose shirt hem follows 
   assert.ok(seam.equals(new Vector3().fromBufferAttribute(pos, pos.count - 1)));
   for (let i = 30; i < 90; i++) update(1 / 60, i / 60, 0, false);
   assert.ok(Math.abs(backHem.setFromBufferAttribute(pos).min.z - rest) < 0.05);
+});
+
+test('walking into the chamber keeps the summit in place and the back wall solid', () => {
+  assert.ok(ground(-18, -24) > 28);
+  assert.equal(walkingHeight(-18, -24), caveMouth.y);
+  assert.ok(canWalk(-17, -31.52, -17, -31.42));
+  assert.ok(canWalk(-17, -31.42, -17, -31.52));
+  assert.equal(canWalk(-17, -21.6, -17, -21.44, true, 9), false);
+  assert.equal(canWalk(-13.79, -26, -13.93, -26, true, 24), false);
+  assert.equal(canWalk(chestSpot.x, -24.94, chestSpot.x, -24.7), false);
+  const outside = { x: -18.2, z: -35.65 };
+  for (const start of [
+    { x: -16.65, z: -25.85 },
+    { x: -22, z: -22 },
+    { x: -15.5, z: -23 },
+  ]) {
+    let { x, z } = start;
+    for (const p of routeTo(start, outside)) {
+      while (Math.hypot(p.x - x, p.z - z) > 0.3) {
+        const angle = Math.atan2(p.x - x, p.z - z);
+        const nx = x + 0.2 * Math.sin(angle),
+          nz = z + 0.2 * Math.cos(angle);
+        assert.ok(canWalk(x, z, nx, nz));
+        x = nx;
+        z = nz;
+      }
+    }
+    assert.ok(!inCave(x, z) && z < -35);
+  }
+});
+
+test('the lid opens before launch, the show cannot stack and can be replayed', () => {
+  const world = new Group();
+  const cave = createCave(world);
+  const fireworks = world.children.find((o) => o.isPoints);
+  const lid = cave.chest.children.find((o) => o.isGroup);
+  cave.update(1);
+  assert.equal(lid.rotation.x, 0);
+  assert.equal(cave.open(2), true);
+  cave.update(2.8);
+  assert.ok(lid.rotation.x > 1.5);
+  assert.ok(!fireworks.visible);
+  assert.equal(cave.open(3), false);
+  cave.update(6);
+  assert.ok(fireworks.visible);
+  cave.update(12);
+  assert.equal(lid.rotation.x, 0);
+  assert.ok(!fireworks.visible);
+  assert.equal(cave.open(13), true);
 });

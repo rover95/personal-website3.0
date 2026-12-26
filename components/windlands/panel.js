@@ -40,6 +40,7 @@ export function createPanel({ container, listen, fly, camera, shoot, adjust, pla
       ${tool('map', '漫游')}${tool('photo', '拍照')}${tool('focus', '专注')}
       <i></i>${tool('home', '全岛视角', false)}${tool('help', '操作说明', false)}
     </div>
+    <button class="wl-exit wl-glass" data-exit hidden>走出山洞</button>
     <button class="wl-reveal wl-glass" aria-label="显示工具" hidden>${icon('eye')}</button>
     <section class="wl-glass wl-pop" data-pane="clock" hidden>
       ${heading('岛上的一天')}
@@ -54,7 +55,7 @@ export function createPanel({ container, listen, fly, camera, shoot, adjust, pla
       ${heading('岛上漫游')}
       <div class="wl-list">${Object.entries(places)
         .map(([id, s]) => `<button data-place="${id}">${s.name}<span>↗</span></button>`)
-        .join('')}</div>
+        .join('')}<button data-trail>岛背小径<span>↝</span></button></div>
       <p>选择一处停留，也可以直接点岛上的建筑。</p>
     </section>
     <section class="wl-glass wl-pop" data-pane="focus" hidden>
@@ -80,7 +81,7 @@ export function createPanel({ container, listen, fly, camera, shoot, adjust, pla
       ${heading('风起之岛')}
       <p>点小男孩或小动物，他们就会跑开。点路面散步，点建筑靠近，再点屋顶的气泡进入。</p>
       <p>方向键或 WASD 移动，按住 Shift 奔跑，空格或双击跳跃。</p>
-      <p>左键平移，右键旋转，滚轮缩放。触屏单指转动，双指平移或缩放。</p>
+      <p>左键平移，右键或 Shift 加左键旋转，滚轮缩放。触屏单指转动，双指平移或缩放。</p>
       <p>C 打开相机，H 隐藏或显示界面，Esc 返回。点时钟可以调时间、天气和季节。</p>
       <button data-quiet>隐藏界面</button>
     </section>
@@ -242,6 +243,11 @@ export function createPanel({ container, listen, fly, camera, shoot, adjust, pla
     const button = e.target.closest('button');
     if (!button) return;
     const { tool, place } = button.dataset;
+    if ('trail' in button.dataset || 'exit' in button.dataset) {
+      open('');
+      fly('trail' in button.dataset ? 'trail' : 'exit');
+      return;
+    }
     if (tool === 'home') {
       open('');
       fly();
@@ -350,6 +356,8 @@ export function createPanel({ container, listen, fly, camera, shoot, adjust, pla
   const timer = setInterval(tick, 500);
   return {
     visit,
+    toast,
+    exitButton: get('[data-exit]'),
     unpin: portal.unpin,
     position: portal.position,
     get pinned() {
