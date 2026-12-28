@@ -17,19 +17,19 @@ export function createDayNight({ THREE, renderer, scene, camera, sun, moon, hemi
     nightSky: new THREE.Color(0x101c3a),
     dawnSky: new THREE.Color(0xf2a77f),
     duskSky: new THREE.Color(0xf88447),
-    dayDeep: new THREE.Color(0x005574),
-    nightDeep: new THREE.Color(0x0c2041),
-    dawnDeep: new THREE.Color(0x994465),
-    dayShallow: new THREE.Color(0x16b8b3),
-    nightShallow: new THREE.Color(0x153f59),
-    dawnShallow: new THREE.Color(0xffb764),
+    dayDeep: new THREE.Color(0x00486b),
+    nightDeep: new THREE.Color(0x051636),
+    dawnDeep: new THREE.Color(0x282b59),
+    dayShallow: new THREE.Color(0x0dc8b8),
+    nightShallow: new THREE.Color(0x075075),
+    dawnShallow: new THREE.Color(0xf47351),
     dayHemi: new THREE.Color(0xcceeff),
-    nightHemi: new THREE.Color(0x88a8dc),
+    nightHemi: new THREE.Color(0x799eff),
     dawnHemi: new THREE.Color(0xffca91),
     dayGround: new THREE.Color(0x537b54),
     nightGround: new THREE.Color(0x41557a),
-    sunLight: new THREE.Color(0xffedbd),
-    dawnLight: new THREE.Color(0xff9646),
+    sunLight: new THREE.Color(0xffedcc),
+    dawnLight: new THREE.Color(0xff8c3c),
     moonLight: new THREE.Color(0x8eb6ff),
     sunDisc: new THREE.Color(0xffe4ad),
     moonDisc: new THREE.Color(0xe1ecff),
@@ -150,15 +150,15 @@ export function createDayNight({ THREE, renderer, scene, camera, sun, moon, hemi
     const elevation = Math.sin(angle);
     const daylight = smoothstep(-0.28, 0.24, elevation);
     const nightFactor = 1 - daylight;
-    const twilight = 1 - smoothstep(0.025, 0.48, Math.abs(elevation));
+    const twilight = 1 - smoothstep(0.025, 0.68, Math.abs(elevation));
 
     // The light sources keep their distant world-space directions for scene
     // lighting and ocean reflections; visible discs are shaded by sky rays.
-    scratch.sunDirection.set(-Math.cos(angle)-.32, Math.max(.32,elevation), 0.44).normalize();
+    scratch.sunDirection.set(-Math.cos(angle)-.58, Math.max(.30,elevation*.91), -0.50).normalize();
     scratch.moonDirection.set(.64,Math.max(-elevation,.24),.4).normalize();
     sun.position.copy(scratch.sunDirection).multiplyScalar(260);
-    sun.intensity = 0.035 + 2.79 * smoothstep(-0.28, 0.19, elevation);
-    scratch.sun.copy(colors.sunLight).lerp(colors.dawnLight, twilight * 0.82);
+    sun.intensity = 0.035 + 3.88 * smoothstep(-0.28, 0.19, elevation);
+    scratch.sun.copy(colors.sunLight).lerp(colors.dawnLight, twilight * 0.90);
     sun.color.copy(scratch.sun);
 
     moon.position.copy(scratch.moonDirection).multiplyScalar(220);
@@ -167,7 +167,7 @@ export function createDayNight({ THREE, renderer, scene, camera, sun, moon, hemi
 
     hemisphere.color.copy(colors.nightHemi).lerp(colors.dayHemi, daylight).lerp(colors.dawnHemi, twilight * 0.68);
     hemisphere.groundColor.copy(colors.nightGround).lerp(colors.dayGround, daylight);
-    hemisphere.intensity = 1.23 + daylight * 0.06 + twilight * 0.65;
+    hemisphere.intensity = 0.75 - daylight * 0.24 + twilight * 0.17;
 
     const sunOpacity = smoothstep(-0.12, 0.08, elevation) * (0.78 + daylight * 0.22);
     const moonOpacity = smoothstep(0.04, 0.32, -elevation) * 0.9;
@@ -200,7 +200,7 @@ export function createDayNight({ THREE, renderer, scene, camera, sun, moon, hemi
     uniforms.lightDirection.value.copy(scratch.lightDirection.normalize());
 
     renderer.setClearColor(scratch.sky);
-    return { phase, nightFactor, daylight };
+    return { phase, nightFactor, daylight, twilight };
   }
 
   return { update, renderSky, cycleSeconds, dispose(){skyQuad.geometry.dispose();skyMaterial.dispose();skyScene.clear();} };

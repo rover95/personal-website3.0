@@ -1,4 +1,6 @@
 import { createWeather } from './weather.js';
+import { createSurfaces } from './surfaces.js';
+import { seaMaterial } from './sea.js';
 import { createLens } from './lens.js';
 import { createPanel } from './panel.js';
 import * as THREE from 'three';
@@ -34,8 +36,16 @@ export function mountWindlands(container) {
     target.addEventListener(type, handler, options);
     removeListeners.push(() => target.removeEventListener(type, handler, options));
   }
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 700 ? 1.55 : 1.8));
+  // Put an upper bound on framebuffer memory for very high-DPI displays.
+  let lowPower = false;
+  const pixelRatio = () =>
+    Math.min(
+      devicePixelRatio,
+      lowPower ? 1.1 : innerWidth < 700 ? 1.55 : 1.8,
+      Math.sqrt((lowPower ? 1250000 : 3100000) / (innerWidth * innerHeight)),
+    );
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -69,9 +79,10 @@ export function mountWindlands(container) {
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -145, right: 145, top: 135, bottom: -135, near: 1, far: 480 });
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.normalBias = 0.075;
+  sun.shadow.radius = 2.45;
+  sun.shadow.normalBias = 0.052;
   sun.shadow.bias = -0.00025;
-  sun.shadow.radius = 2.5;
+
   scene.add(sun);
   const moon = new THREE.DirectionalLight(0x8eb6ff, 0);
   moon.position.set(80, 120, -70);
@@ -79,10 +90,7 @@ export function mountWindlands(container) {
   const world = new THREE.Group();
   world.scale.set(1.5, 1.33, 1.5);
   scene.add(world);
-  const ramp = new THREE.DataTexture(new Uint8Array([105, 160, 210, 255]), 4, 1, THREE.RedFormat);
-  ramp.needsUpdate = true;
-  ramp.minFilter = ramp.magFilter = THREE.NearestFilter;
-  const mat = (color, extras = {}) => new THREE.MeshToonMaterial({ color, gradientMap: ramp, ...extras });
+  const mat = (color, extras = {}) => new THREE.MeshStandardMaterial({ color, ...extras });
   const palette = {
     trunk: mat(0x746044),
     leaves: mat(0x419c54),
@@ -143,6 +151,15 @@ export function mountWindlands(container) {
   }
   terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   cutEntrance(terrainGeo);
+  // Opaque ocean. Retain a submerged rim for the edge of the beach, but
+  // discard triangles hidden below it before expanding to flat-shaded faces.
+  const landIndices = [];
+  const idx = terrainGeo.index.array;
+  for (let i = 0; i < idx.length; i += 3) {
+    if (Math.max(positions.getY(idx[i]), positions.getY(idx[i + 1]), positions.getY(idx[i + 2])) >= -0.35)
+      landIndices.push(idx[i], idx[i + 1], idx[i + 2]);
+  }
+  terrainGeo.setIndex(landIndices);
   terrainGeo.computeVertexNormals();
   const terrainMeshGeo = terrainGeo.toNonIndexed();
   terrainMeshGeo.computeVertexNormals();
@@ -184,83 +201,8 @@ export function mountWindlands(container) {
 
   // Layered wave normals, view-dependent sky reflection and depth-tinted water.
   const time = { value: 0 };
-  const oceanMaterial = new THREE.ShaderMaterial({
-    uniforms: {
-      time,
-      terrainHeightMap: { value: terrainHeightMap },
-      shallow: { value: new THREE.Color(0x61c7bc) },
-      deep: { value: new THREE.Color(0x147792) },
-      sky: { value: new THREE.Color(0xb9dce9) },
-      daylight: { value: 1 },
-      lightDirection: { value: new THREE.Vector3(-0.45, 0.8, 0.35) },
-    },
-    vertexShader: `uniform float time; varying vec3 worldPosition;
-    void main(){vec3 p=position;
-      p.y=sin(p.x*.075+p.z*.04-time*.7)*.065+sin(p.x*-.045+p.z*.105-time*.95)*.045;
-      vec4 wp=modelMatrix*vec4(p,1.);worldPosition=wp.xyz;
-      gl_Position=projectionMatrix*viewMatrix*wp;
-    }`,
-    fragmentShader: `uniform float time;uniform vec3 shallow;uniform vec3 deep;uniform vec3 sky;uniform float daylight;uniform vec3 lightDirection;uniform sampler2D terrainHeightMap;varying vec3 worldPosition;
-    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-      return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
-    float fbm(vec2 p){return noise(p)*.55+noise(p*2.03+19.1)*.28+noise(p*4.07-8.3)*.17;}
-    vec3 waveNormal(vec2 p){
-      vec2 q=p+vec2(noise(p*.035+time*.025),noise(p*.04-time*.02))*4.;
-      vec2 slope=vec2(.075,.04)*cos(dot(q,vec2(.075,.04))-time*.7)*.17
-        +vec2(-.045,.105)*cos(dot(q,vec2(-.045,.105))-time*.95)*.10
-        +vec2(.24,.17)*cos(dot(q,vec2(.24,.17))+time*.72+noise(q*.08)*3.)*.075
-        +vec2(-.38,.29)*cos(dot(q,vec2(-.38,.29))-time*1.15)*.035;
-      slope+=(vec2(noise(q*.6+time*.06),noise(q*.61-time*.08+13.))-.5)*.055;
-      return normalize(vec3(-slope.x,1.,-slope.y));
-    }
-    float islandHeight(vec2 p,float r){
-      vec2 uv=clamp((p+vec2(100.,78.))/vec2(200.,156.),0.,1.);
-      uv=(uv*vec2(280.,220.)+.5)/vec2(281.,221.);
-      vec2 heightBytes=texture2D(terrainHeightMap,uv).rg;
-      return dot(heightBytes,vec2(65280.,255.))/65535.*64.-16.;
-    }
-    void main(){
-      vec2 p=worldPosition.xz;
-      vec3 n=waveNormal(p);
-      vec3 viewDir=normalize(cameraPosition-worldPosition);
-      float fresnel=.025+.30*pow(1.-max(dot(n,viewDir),0.),4.);
-      vec2 local=p/1.5;
-      float a=atan(local.y/53.,local.x/76.);
-      float r=length(local/vec2(76.,53.))/(1.+.075*sin(a*3.+.6)+.045*cos(a*5.-.3));
-      float depth=max(0.,-islandHeight(local,r)*1.12)+max(0.,r-1.24)*8.;
-      float clarity=exp(-depth*.114);
-      vec3 waterColor=mix(deep,shallow,clarity);
-      waterColor*=.76+.46*fbm(p*vec2(.11,.47)+time*.094);
-      vec3 reflected=reflect(-viewDir,n);
-      vec3 reflection=mix(sky,vec3(.83,.92,.96)*(.07+.93*daylight),clamp(reflected.y*.7,0.,1.));
-      float cloud= smoothstep(.54,.8,fbm(reflected.xz/max(.3,reflected.y)*2.+time*.008));
-      reflection=mix(reflection,vec3(.93,.96,.97)*(.1+.9*daylight),cloud*.14);
-      vec3 color=mix(waterColor,reflection,fresnel);
-      vec3 light=normalize(lightDirection);
-      vec3 halfVector=normalize(light+viewDir);
-      float specular=pow(max(dot(n,halfVector),0.),110.);
-      color+=mix(vec3(.35,.55,1.),vec3(1.,.96,.83),daylight)*specular*(.04+.12*daylight);
-      float shore=1.-smoothstep(.06,.72,depth);
-      float wash=.5+.5*sin(time*.85+noise(local*.3)*4.-depth*4.);
-      float broken=smoothstep(.24,.7,noise(local*1.4+time*.035));
-      vec3 shoreTint=mix(shallow,sky,.2);
-      shoreTint=mix(shoreTint,vec3(.48,.62,.68),1.-daylight);
-      color=mix(color,shoreTint,shore*wash*broken*(.055+.16*daylight));
-      float froth=1.-smoothstep(.09,.55,depth+.2*sin(local.x*2.+time));
-      color+=vec3(.8,1.,1.)*(froth*(.42+.46*broken)+shore*wash*.27)*(.14+.86*daylight);
-      float change=noise(p*vec2(.96,3.)+time*.17);
-      float glint=smoothstep(.78,.995,change+noise(p*.05+time*.032)*.15);
-      float gold=exp(-abs(p.x-light.x*152.+p.y*.25)*.031)*(1.-smoothstep(-110.,78.,p.y));
-      color+=vec3(1.,.72,.42)*gold*(.21+glint*1.52)*daylight;
-      float star=pow(hash(floor(p*.39)),44.)*pow(max(0.,1.-length(fract(p*.39)-.5)*6.),2.);
-      color+=vec3(.75,.86,1.)*star*(1.-daylight);
-      gl_FragColor=vec4(color,1.);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
-  });
-  const oceanGeo = new THREE.PlaneGeometry(12000, 12000, 256, 256);
+  const oceanMaterial = seaMaterial(time, terrainHeightMap);
+  const oceanGeo = new THREE.PlaneGeometry(12000, 12000);
   oceanGeo.rotateX(-Math.PI / 2);
   const ocean = mesh(oceanGeo, oceanMaterial, 0, waterY, 0, scene);
   ocean.castShadow = ocean.receiveShadow = false;
@@ -277,8 +219,8 @@ export function mountWindlands(container) {
   for (const angle of [0, Math.PI / 2]) {
     const dx = Math.cos(angle),
       dz = Math.sin(angle),
-      levels = [0, 0.32, 0.67, 1.04],
-      widths = [0.085, 0.065, 0.035, 0];
+      levels = [0, 0.55, 1.04],
+      widths = [0.085, 0.048, 0];
     for (let segment = 0; segment < levels.length - 1; segment++) {
       const low = levels[segment],
         high = levels[segment + 1],
@@ -288,12 +230,13 @@ export function mountWindlands(container) {
         b = [dx * lowWidth, low, dz * lowWidth],
         c = [-dx * highWidth, high, -dz * highWidth],
         d = [dx * highWidth, high, dz * highWidth];
-      grassVerts.push(...a, ...b, ...c, ...b, ...d, ...c);
+      grassVerts.push(...a, ...b, ...c);
+      if (highWidth > 0) grassVerts.push(...b, ...d, ...c);
     }
   }
   grassGeo.setAttribute('position', new THREE.Float32BufferAttribute(grassVerts, 3));
   grassGeo.computeVertexNormals();
-  const grassMat = mat(0x71b948, { side: THREE.DoubleSide });
+  const grassMat = mat(0x71b948, { side: THREE.DoubleSide, name: 'grass' });
   grassMat.onBeforeCompile = (shader) => {
     shader.uniforms.windTime = windUniform;
     shader.vertexShader = 'uniform float windTime;\n' + shader.vertexShader;
@@ -329,6 +272,18 @@ export function mountWindlands(container) {
     dummy.updateMatrix();
     grass.setMatrixAt(gi++, dummy.matrix);
   }
+  // At overview scale, each tuft covers just one or two pixels.
+  const grassFar = new THREE.BufferGeometry();
+  grassFar.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(
+      [-0.13, 0, 0, 0.13, 0, 0, 0, 1.04, 0, 0, 0, -0.13, 0, 0, 0.13, 0, 1.04, 0],
+      3,
+    ),
+  );
+  grassFar.computeVertexNormals();
+  grassFar.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1, 0, 0, 1, 0, 0.5, 1], 2));
+  grass.receiveShadow = true;
   grass.count = gi;
   world.add(grass);
   const landmarks = createLandmarks({
@@ -384,7 +339,9 @@ export function mountWindlands(container) {
     for (let j = 0; j < 6; j++) {
       const radius = rand(2.3, 3.5);
       const puff = mesh(cloudGeo, cloudMat, j * 2.5 - 6, rand(-0.2, 0.65), rand(-0.9, 0.9), g);
-      puff.scale.set(radius * 1.1, radius * 0.52, radius * 0.85);
+      const rise = Math.sin((j * Math.PI) / 5.4);
+      puff.position.y += rise * rise * 1.24;
+      puff.scale.set(radius * 1.15, radius * (0.39 + rise * rise * 0.47), radius * 0.96);
       puff.receiveShadow = puff.castShadow = false;
     }
     clouds.push({ g, x, z });
@@ -795,11 +752,15 @@ export function mountWindlands(container) {
       camera.updateProjectionMatrix();
     }
     renderer.setSize(innerWidth, innerHeight);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 700 ? 1.55 : 1.8));
+    renderer.setPixelRatio(pixelRatio());
   }
   listen(window, 'resize', resize);
   resize();
 
+  const surfaces = createSurfaces({ world, scene, terrain, obstacles, renderer, lights: village.lightPools });
+  oceanMaterial.uniforms.panorama.value = surfaces.sky;
+  oceanMaterial.uniforms.grain.value = surfaces.grain;
+  oceanMaterial.uniforms.waves.value = surfaces.waves;
   const dayCycle = createDayNight({ THREE, renderer, scene, camera, sun, moon, hemisphere, oceanMaterial });
   let nightFactor = 0;
   function updateDayNight() {
@@ -807,6 +768,8 @@ export function mountWindlands(container) {
     const phase = THREE.MathUtils.lerp(panel.phase, panel.phase < 0.12 ? -0.4 : 0.6, dusk);
     const result = dayCycle.update(elapsed, phase);
     nightFactor = result.nightFactor;
+    surfaces.update(result.daylight, result.twilight, sun.position);
+    oceanMaterial.uniforms.twilight.value = result.twilight;
     if (activeSeason !== panel.season) {
       activeSeason = panel.season;
       repaint(activeSeason);
@@ -821,7 +784,13 @@ export function mountWindlands(container) {
     });
     forestFlyGeo.attributes.position.needsUpdate = true;
   }
-  const lens = createLens(renderer, camera, render);
+  const lens = createLens(renderer, camera, render, {
+    actors,
+    controls,
+    ocean: oceanMaterial.uniforms,
+    time,
+    reduceMotion,
+  });
   const weather = createWeather({ world, scene, sun, hemisphere, oceanMaterial, rand });
   let activeSeason = -1,
     defocus = 0;
@@ -850,13 +819,27 @@ export function mountWindlands(container) {
       defocus = blur;
     },
   });
+  let sampleCount = 0,
+    frameSum = 0;
   function animate() {
     if (stopped) return;
     frameId = requestAnimationFrame(animate);
     const now = performance.now();
     if (document.hidden || (panel.covered && !resized)) return;
+    // Measure completed frames, ignoring startup, tab switches and shader compilation.
+    const duration = now - lastFrame;
+    if (!lowPower && elapsed > 1 && !resized && duration > 0 && duration < 1000) {
+      frameSum += Math.min(duration, 100);
+      if (++sampleCount === 60) {
+        if (frameSum / 60 > 33) {
+          lowPower = true;
+          renderer.setPixelRatio(pixelRatio());
+        }
+        sampleCount = frameSum = 0;
+      }
+    }
     resized = false;
-    const dt = Math.min((now - lastFrame) / 1000, 0.04);
+    const dt = Math.min(duration / 1000, 0.04);
     lastFrame = now;
     elapsed += dt;
     time.value = elapsed;
@@ -956,9 +939,10 @@ export function mountWindlands(container) {
       panel.position(((projected.x + 1) * innerWidth) / 2, ((1 - projected.y) * innerHeight) / 2);
     }
     panel.syncZoom();
-    lens.render(defocus);
+    lens.render(defocus, false, lowPower);
   }
   function render() {
+    grass.geometry = camera.zoom < 2.4 ? grassFar : grassGeo;
     dayCycle.renderSky(renderer, camera);
     renderer.render(scene, camera);
   }
@@ -974,10 +958,11 @@ export function mountWindlands(container) {
     panel.dispose();
     lens.dispose();
     dayCycle.dispose();
+    surfaces.dispose();
     sun.shadow.dispose();
-    const geometries = new Set(),
+    const geometries = new Set([grassGeo, grassFar]),
       materials = new Set(),
-      textures = new Set([ramp, terrainHeightMap]);
+      textures = new Set([terrainHeightMap]);
     scene.traverse((object) => {
       if (object.geometry) geometries.add(object.geometry);
       if (object.isInstancedMesh) object.dispose();

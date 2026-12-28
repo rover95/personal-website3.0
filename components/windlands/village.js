@@ -81,9 +81,15 @@ export function createVillage({ world, mesh, obstacles }) {
     birch = 0xf2ba76,
     chalk = 0xffefd2,
     trim = 0x49353a;
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.88 });
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    roughness: 0.88,
+    name: 'wood',
+  });
   const windowMat = new THREE.MeshStandardMaterial({ color: 0xffcb70, emissive: 0xff9a36 });
   const glass = new THREE.MeshStandardMaterial({
+    name: 'glass',
     color: 0xb4f7ff,
     transparent: true,
     opacity: 0.18,
@@ -91,6 +97,7 @@ export function createVillage({ world, mesh, obstacles }) {
     depthWrite: false,
   });
   const lights = [];
+  const lightPools = [];
   const targets = [];
   function site(id, yaw = 0) {
     const { x, z } = places[id];
@@ -373,6 +380,7 @@ export function createVillage({ world, mesh, obstacles }) {
     [3.6, 37],
   ]) {
     const y = ground(x, z);
+    lightPools.push([x, z, 3.85]);
     fence.cylinder(timber, x, y + 0.59, z, 0.078, 1.46, 0.13, 6);
     fence.cylinder(trim, x, y + 1.82, z, 0.037, 0.34, 0.36, 6);
     pane(world, x, y + 1.46, z, 0.37, 0.49, 0.37);
@@ -382,12 +390,13 @@ export function createVillage({ world, mesh, obstacles }) {
   fence.finish(material);
   return {
     targets,
+    lightPools,
     bridge: bridge.group,
     pier: pier.group,
     update(time, night) {
-      windowMat.emissiveIntensity = 0.48 + night * 2.3;
+      windowMat.emissiveIntensity = 0.22 + night * 4.8;
       lights.forEach((l) => {
-        l.material.opacity = 0.13 + night * 0.64;
+        l.material.opacity = 0.035 + night * 0.91;
       });
       boat.position.y = 0.25 + Math.sin(time * 0.9) * 0.085;
       boat.rotation.z = Math.sin(time * 0.65) * 0.035;

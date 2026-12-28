@@ -18,7 +18,7 @@ function cascade(t, u) {
 }
 
 export function clearLand(x, z) {
-  if (Math.abs(x+18)<8.5 && z < -22 && z > -50) return false;
+  if (Math.abs(x + 18) < 8.5 && z < -22 && z > -50) return false;
   if (sites.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 6.6)) return false;
   if (x > 2 && x < 19 && z > -15 && z < 56) {
     const s = creek(z);
@@ -50,8 +50,9 @@ export function createValley({ world, rand, obstacles, mesh, time }) {
     obj.castShadow = false;
     return obj;
   }
-  const pathMat = new THREE.MeshLambertMaterial({
-    color: 0xf7ce87,
+  const pathMat = new THREE.MeshStandardMaterial({
+    name: 'path',
+    color: 0xefd39f,
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -1,
@@ -73,10 +74,11 @@ export function createValley({ world, rand, obstacles, mesh, time }) {
       pathMat,
     );
   }
-  const water = new THREE.MeshPhongMaterial({
-    color: 0x168891,
+  const water = new THREE.MeshStandardMaterial({
+    name: 'water',
+    color: 0x008992,
     emissive: 0x042731,
-    shininess: 65,
+    roughness: 0.24,
     side: THREE.DoubleSide,
   });
   water.onBeforeCompile = (shader) => {
@@ -124,9 +126,40 @@ export function createValley({ world, rand, obstacles, mesh, time }) {
   upper.rotation.x = -Math.PI / 2;
   upper.scale.set(4.93, 3.78, 1);
   upper.castShadow = false;
-  const fallMat = new THREE.MeshPhongMaterial({ color: 0x72c6e3, emissive: 0x17465a, side: THREE.DoubleSide });
-  ribbon(42, 14, cascade, fallMat);
   const fallSeconds = Math.sqrt((2 * fallHeight * world.scale.y) / gravity);
+  const fallMat = new THREE.MeshStandardMaterial({
+    name: 'cascade',
+    color: 0x60cddc,
+    emissive: 0x0e3c4d,
+    side: THREE.DoubleSide,
+  });
+  // The ribbon's V coordinate is already time-of-flight, not depth down the cliff.
+  // Advect the foam, normals and highlights at the same rate as the spray particles.
+  fallMat.onBeforeCompile = (shader) => {
+    shader.uniforms.fallTime = time;
+    shader.uniforms.duration = { value: fallSeconds };
+    shader.vertexShader =
+      'uniform float fallTime,duration; varying vec2 stream;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+       stream=vec2(uv.x,uv.y-fallTime/duration);
+       vNormalMapUv=stream*vec2(1.6,.48);
+       vRoughnessMapUv=vNormalMapUv;`,
+      );
+    shader.fragmentShader =
+      'varying vec2 stream;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+      vec2 lanes=stream*vec2(3.4,.82);
+      float slip=texture2D(roughnessMap,lanes).r;
+      float foam=smoothstep(.52,.83,slip+.37*pow(abs(stream.x-.5)*2.,4.));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.83,1.04,1.19),foam*.76);
+      totalEmissiveRadiance+=vec3(.10,.18,.23)*foam;`,
+      );
+  };
+  ribbon(42, 14, cascade, fallMat);
   const foam = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1, 0),
     new THREE.MeshLambertMaterial({ color: 0xf1ffff, emissive: 0x356171 }),
@@ -311,6 +344,8 @@ export function createValley({ world, rand, obstacles, mesh, time }) {
       m.setMatrixAt(i, matrix);
       m.setColorAt(i, color);
     });
+    m.name = kind;
+    m.material.name = kind;
     m.castShadow = kind !== 'bud';
     m.receiveShadow = true;
     world.add(m);

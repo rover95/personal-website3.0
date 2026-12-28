@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Group, Matrix4, Mesh, Vector3 } from 'three';
+import { createSurfaces, groundShade, islandSky, surfaceMaps } from './surfaces.js';
+import { createLens } from './lens.js';
 import { createCave } from './cave.js';
 import { createDash } from './dash.js';
 import { createDog } from './dog.js';
@@ -288,4 +290,106 @@ test('the lid opens before launch, the show cannot stack and can be replayed', (
   assert.equal(lid.rotation.x, 0);
   assert.ok(!fireworks.visible);
   assert.equal(cave.open(13), true);
+});
+
+test('the radiance panorama contains linear HDR values and the surface maps are tileable', () => {
+  const sky = islandSky(64);
+  assert.equal(sky.image.width, 2 * sky.image.height);
+  assert.equal(sky.mapping, THREE.EquirectangularReflectionMapping);
+  const radiance = Array.from(sky.image.data, (v) => THREE.DataUtils.fromHalfFloat(v));
+  assert.ok(radiance.every((v) => Number.isFinite(v) && v >= 0));
+  assert.ok(Math.max(...radiance) > 8);
+  for (const kind of ['stone', 'wood', 'water']) {
+    const { normalMap, roughnessMap } = surfaceMaps(kind);
+    assert.equal(normalMap.wrapS, THREE.RepeatWrapping);
+    assert.equal(roughnessMap.wrapT, THREE.RepeatWrapping);
+    const roughness = new Set();
+    for (let i = 0; i < normalMap.image.data.length; i += 4) {
+      const [x, y, z] = normalMap.image.data.subarray(i, i + 3);
+      assert.ok(Math.abs(Math.hypot(x - 128, y - 128, z - 128) - 127) < 2);
+      roughness.add(roughnessMap.image.data[i + 1]);
+    }
+    assert.ok(roughness.size > 50);
+  }
+});
+
+test('terrain occlusion and amber light pools use independent channels', () => {
+  const world = new THREE.Group();
+  const { image } = groundShade(world, [{ x: 0, z: 0, r: 5 }], [[25, 0, 6]], 128);
+  function pixel(col) {
+    const i = (64 * 128 + col) * 2;
+    return Array.from(image.data.slice(i, i + 2));
+  }
+  assert.deepEqual(pixel(1), [255, 0]);
+  assert.ok(pixel(64)[0] < 160 && pixel(64)[1] === 0);
+  assert.ok(pixel(80)[0] === 255 && pixel(80)[1] > 200);
+});
+
+test('material conversion preserves shared materials, vertex colours and emissive sprites', () => {
+  const scene = new THREE.Scene(),
+    world = new Group();
+  const terrain = new Mesh(new THREE.PlaneGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const prop = new Mesh(new THREE.BoxGeometry(), new THREE.MeshToonMaterial({ color: 0xff5566 }));
+  const copy = prop.clone(),
+    glow = new Mesh(new THREE.SphereGeometry(), new THREE.MeshBasicMaterial());
+  world.add(terrain, prop, copy, glow);
+  const renderer = { extensions: { has: () => true } };
+  const surfaces = createSurfaces({ world, scene, terrain, renderer, obstacles: [], lights: [] });
+  assert.equal(scene.environment, surfaces.sky);
+  assert.ok(terrain.material.vertexColors && terrain.material.normalMap && terrain.material.roughnessMap);
+  assert.ok(prop.material.isMeshStandardMaterial);
+  assert.equal(copy.material, prop.material);
+  assert.ok(glow.material.isMeshBasicMaterial);
+  surfaces.dispose();
+  assert.equal(scene.environment, null);
+});
+
+test('temporal sampling restores the picking camera and resets on cuts, resize and export', () => {
+  const camera = new THREE.OrthographicCamera(-2, 2, 1, -1, 0.1, 9000);
+  camera.position.z = 1000;
+  const projection = camera.projectionMatrix.clone();
+  const controls = { target: new Vector3() },
+    actors = Array.from({ length: 7 }, () => ({ group: new Group(), height: 2, radius: 1 }));
+  const ocean = {
+    daylight: { value: 1 },
+    twilight: { value: 0 },
+    sky: { value: new THREE.Color() },
+    waves: { value: null },
+  };
+  let width = 300;
+  const renderer = {
+    extensions: { has: () => true },
+    getDrawingBufferSize: (s) => s.set(width, 200),
+    setRenderTarget() {},
+    render(scene) {
+      const uniforms = scene.children[0].material.uniforms;
+      assert.equal(uniforms.shutter.value, 0);
+      assert.ok(uniforms.travel.value.every((d) => Number.isFinite(d.length())));
+      history.push(uniforms.history.value);
+    },
+  };
+  const history = [];
+  const lens = createLens(renderer, camera, () => {}, {
+    actors,
+    controls,
+    ocean,
+    time: { value: 0 },
+    reduceMotion: true,
+  });
+  const draw = (want, still = false) => {
+    lens.render(0, still);
+    assert.deepEqual(history.splice(0), Array(4).fill(want));
+    assert.ok(camera.projectionMatrix.equals(projection));
+  };
+  draw(0);
+  draw(1);
+  width = 600;
+  draw(0);
+  draw(1);
+  ocean.daylight.value = 0.2;
+  draw(0);
+  draw(1);
+  draw(0, true);
+  draw(0);
+  lens.dispose();
 });
